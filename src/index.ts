@@ -532,7 +532,7 @@ export default function goalExtension(pi: ExtensionAPI) {
       let choice: string | undefined;
       // One keyboard step: the first option (run now) is the default cursor position.
       for (;;) {
-        choice = await ctx.ui.select(`确认目标 #${goal.id} 的 ${texts.length} 项 TODO？\n\n${approvalText}\n\n${serializeGoalTemplate({ ...definition, approvals: undefined, constraints, acceptance, todos: texts })}`, [RUN_NOW, RUN_LATER, EDIT_TODOS, CANCEL_PLAN]);
+        choice = await ctx.ui.select(`确认目标 #${goal.id} 的 ${texts.length} 项 TODO？\n\n${approvalText}\n\n${serializeGoalTemplate({ ...definition, approvals: undefined, constraints, acceptance, todos: texts })}`, [RUN_NOW, RUN_LATER, EDIT_TODOS, CANCEL_PLAN], { blockedKind: "permission" });
         if (!valid() || !choice || choice === CANCEL_PLAN) return stopped();
         if (choice !== EDIT_TODOS) break;
         const edited = await ctx.ui.editor(`目标 #${goal.id} · 编辑 TODO（每行一项）`, texts.join("\n"));
@@ -826,7 +826,7 @@ export default function goalExtension(pi: ExtensionAPI) {
         "取消目标，保留已有操作",
         "取消目标，回滚所有操作",
         "返回",
-      ]);
+      ], { blockedKind: "permission" });
       if (!isCurrent() || !choice || choice === "返回") return false;
       rollback = choice === "取消目标，回滚所有操作";
     }
