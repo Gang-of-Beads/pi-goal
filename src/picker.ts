@@ -20,9 +20,9 @@ function goalKey(goal: Goal): string {
 
 export function goalItem(goal: Goal, showWorkspace: boolean, paint: Paint = plain): SelectItem {
   const details = [
-    goal.todos?.length ? progress(goal) : "未确认 TODO",
-    `累计执行 ${formatDuration(elapsedMs(goal))}`,
-    ...(goal.updatedAt ? [`更新于 ${new Date(goal.updatedAt).toLocaleString()}`] : []),
+    goal.todos?.length ? progress(goal) : "plan unconfirmed",
+    `${formatDuration(elapsedMs(goal))} total`,
+    ...(goal.updatedAt ? [`updated ${new Date(goal.updatedAt).toLocaleString()}`] : []),
     ...(showWorkspace && goal.workspace ? [goal.workspace] : []),
   ];
   // In the All goals scope another project's #1 and this one's look alike, so the row carries the folder.
@@ -95,11 +95,11 @@ export function showGoalPicker(ctx: ExtensionContext, groups: readonly PickerGro
         const count = view.query.trim() ? `${matches.length}/${group.goals.length}` : `${group.goals.length}`;
         container.clear();
         container.addChild(new DynamicBorder((text: string) => theme.fg("accent", text)));
-        container.addChild(new Text(theme.fg("accent", theme.bold(`Goals — ${group.title} · ${count} 个`)), 1, 0));
-        container.addChild(new Text(theme.fg("dim", view.searching ? "搜索（按目标文本 / 编号模糊过滤）：" : view.query ? "搜索：" : "按 / 搜索"), 1, 0));
+        container.addChild(new Text(theme.fg("accent", theme.bold(`Goals — ${group.title} · ${count} goals`)), 1, 0));
+        container.addChild(new Text(theme.fg("dim", view.searching ? "Search (fuzzy on goal text / id):" : view.query ? "Search: " : "Press / to search"), 1, 0));
         if (view.searching || view.query) container.addChild(input);
         if (list) container.addChild(list);
-        else container.addChild(new Text(theme.fg("warning", group.goals.length ? "没有匹配的目标" : `${group.title} 暂无目标 · 按 n 新增 · Tab 切换范围`), 1, 0));
+        else container.addChild(new Text(theme.fg("warning", group.goals.length ? "No matching goals" : `${group.title} · no goals · n to add · Tab to switch scope`), 1, 0));
         const current = matches[selectedIndex];
         if (current) {
           // Details of the selected goal: list rows truncate the title, so show it in full here
@@ -108,11 +108,11 @@ export function showGoalPicker(ctx: ExtensionContext, groups: readonly PickerGro
           container.addChild(new Text(theme.fg("dim", "─".repeat(Math.min(inner, 40))), 1, 0));
           const title = wrapTextWithAnsi(`${goalStatusText(current, paint)} · #${current.id} ${current.text.replace(/\s+/g, " ").trim()}`, inner);
           for (const line of title.slice(0, 3)) container.addChild(new Text(line, 1, 0));
-          if (title.length > 3) container.addChild(new Text(theme.fg("dim", "  …（完整内容按 Enter → 查看目标定义）"), 1, 0));
+          if (title.length > 3) container.addChild(new Text(theme.fg("dim", "  … (Enter on it to view the definition)"), 1, 0));
           const meta = [
-            current.todos?.length ? progress(current) : current.planConfirmed ? "暂无 TODO" : "尚未确认 TODO 计划",
-            `累计执行 ${formatDuration(elapsedMs(current))}`,
-            ...(current.updatedAt ? [`更新于 ${new Date(current.updatedAt).toLocaleString()}`] : []),
+            current.todos?.length ? progress(current) : current.planConfirmed ? "No TODOs yet" : "Plan not confirmed yet",
+            `${formatDuration(elapsedMs(current))} total`,
+            ...(current.updatedAt ? [`updated ${new Date(current.updatedAt).toLocaleString()}`] : []),
             ...(view.scope === 2 && current.workspace ? [current.workspace] : []),
           ];
           container.addChild(new Text(truncateToWidth(theme.fg("dim", meta.join(" · ")), inner, "…"), 1, 0));
@@ -121,10 +121,10 @@ export function showGoalPicker(ctx: ExtensionContext, groups: readonly PickerGro
           // One row per TODO so a long plan never pushes the goal list off screen.
           for (const line of preview) container.addChild(new Text(truncateToWidth(`  ${line}`, Math.max(10, width - 2), "…"), 1, 0));
         }
-        container.addChild(new Text(theme.fg("dim", `图例：${GOAL_LEGEND}`), 1, 0));
+        container.addChild(new Text(theme.fg("dim", `Legend: ${GOAL_LEGEND}`), 1, 0));
         container.addChild(new Text(theme.fg("dim", view.searching
-          ? `输入过滤 · ↑↓ 选择 · Enter 操作菜单 · Tab 范围（${SCOPE_CYCLE}） · Esc 清空搜索`
-          : `↑↓ 选择 · Enter 操作菜单 · Tab 范围（${SCOPE_CYCLE}） · / 搜索 · r 执行 · p 暂停 · t TODO / 状态 · n 新增 · e 修改 · c 取消 · d 删除 · Esc 关闭`), 1, 0));
+          ? `type to filter · ↑↓ select · Enter actions · Tab scope (${SCOPE_CYCLE}) · Esc clears the search`
+          : `↑↓ select · Enter actions · Tab scope (${SCOPE_CYCLE}) · / search · r run · p pause · t TODOs / status · n add · e edit · c cancel · d delete · Esc close`), 1, 0));
         container.addChild(new DynamicBorder((text: string) => theme.fg("accent", text)));
         return container.render(width);
       },
@@ -183,12 +183,12 @@ export function showTodoList(ctx: ExtensionContext, header: readonly string[], t
         const [headline, ...meta] = header;
         if (headline) container.addChild(new Text(truncateToWidth(theme.bold(headline), Math.max(10, width - 2), "…"), 1, 0));
         for (const line of meta) container.addChild(new Text(theme.fg("dim", line), 1, 0));
-        if (!todos.length) container.addChild(new Text(theme.fg("warning", "暂无 TODO"), 1, 0));
+        if (!todos.length) container.addChild(new Text(theme.fg("warning", "No TODOs yet"), 1, 0));
         // Scroll long lists: keep the selection within a window of at most 10 TODOs.
         const size = 10;
         const start = Math.max(0, Math.min(index - Math.floor(size / 2), todos.length - size));
         const end = Math.min(todos.length, start + size);
-        if (start > 0) container.addChild(new Text(theme.fg("dim", `    … 上方还有 ${start} 项`), 1, 0));
+        if (start > 0) container.addChild(new Text(theme.fg("dim", `    … ${start} above`), 1, 0));
         todos.slice(start, end).forEach((todo, offset) => {
           const position = start + offset;
           const [first, ...rest] = todoListLines(todo, paint);
@@ -199,8 +199,8 @@ export function showTodoList(ctx: ExtensionContext, header: readonly string[], t
           container.addChild(new Text(fit(`${selected ? theme.fg("accent", "→ ") : "  "}${selected ? theme.bold(first!) : first}`), 1, 0));
           for (const line of rest) container.addChild(new Text(fit(`  ${line}`), 1, 0));
         });
-        if (end < todos.length) container.addChild(new Text(theme.fg("dim", `    … 下方还有 ${todos.length - end} 项`), 1, 0));
-        container.addChild(new Text(theme.fg("dim", readOnly ? "只读（其他 workspace 的目标） · ↑↓ 浏览 · Esc 返回" : "↑↓ 选择 · Enter 标记完成 / 重新打开 · Esc 返回"), 1, 0));
+        if (end < todos.length) container.addChild(new Text(theme.fg("dim", `    … ${todos.length - end} below`), 1, 0));
+        container.addChild(new Text(theme.fg("dim", readOnly ? "read-only (goal of another workspace) · ↑↓ browse · Esc back" : "↑↓ select · Enter mark complete / reopen · Esc back"), 1, 0));
         container.addChild(new DynamicBorder((text: string) => theme.fg("accent", text)));
         return container.render(width);
       },

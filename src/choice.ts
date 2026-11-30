@@ -1,9 +1,9 @@
 import { truncateToVisualLines, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 /** Always offered after the AI-provided options so the user is never forced into a listed answer. */
-export const OTHER_OPTION = "其他（自定义输入）";
-export const YES_OPTION = "是";
-export const NO_OPTION = "否";
+export const OTHER_OPTION = "Other (type your own)";
+export const YES_OPTION = "Yes";
+export const NO_OPTION = "No";
 
 /** Trimmed, nonblank, unique options; the reserved "other" label is supplied by the plugin. */
 export function normalizeOptions(options: readonly string[]): string[] {
@@ -11,7 +11,7 @@ export function normalizeOptions(options: readonly string[]): string[] {
 }
 
 async function customText(ctx: ExtensionContext, title: string): Promise<string | undefined> {
-  const text = await ctx.ui.editor(`${title}\n（${OTHER_OPTION}）`);
+  const text = await ctx.ui.editor(`${title}\n(${OTHER_OPTION})`);
   return text?.trim() || undefined;
 }
 
@@ -54,7 +54,7 @@ export async function chooseMany(ctx: ExtensionContext, title: string, options: 
   const card = await choiceCard(ctx, title, items.slice(0, -1), true);
   if (card !== undefined) return card ?? undefined;
   if (ctx.mode !== "tui") {
-    const text = await ctx.ui.editor(`${title}\n可多选，每行填写一项：\n${items.slice(0, -1).map((option) => `- ${option}`).join("\n")}`);
+    const text = await ctx.ui.editor(`${title}\nSelect as many as you need, one per line:\n${items.slice(0, -1).map((option) => `- ${option}`).join("\n")}`);
     const answers = text?.split("\n").map((line) => line.replace(/^\s*[-*]\s*/, "").trim()).filter(Boolean) ?? [];
     return answers.length ? answers : undefined;
   }
@@ -86,7 +86,7 @@ export async function chooseMany(ctx: ExtensionContext, title: string, options: 
             return wrap(index === cursor ? theme.fg("accent", line) : line, width);
           }),
           "",
-          ...wrap(theme.fg("dim", "↑↓ 移动 · 空格 勾选 · 回车 确认 · Esc 取消"), width),
+          ...wrap(theme.fg("dim", "↑↓ move · space toggles · Enter confirms · Esc cancels"), width),
         ];
         cache = { width, lines };
         return lines;

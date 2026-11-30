@@ -7,7 +7,7 @@ export type Paint = (color: StatusColor, text: string) => string;
 export const plain: Paint = (_color, text) => text;
 
 export const LABELS: Record<GoalStatus, string> = {
-  clarifying: "待澄清", pending: "待执行", running: "执行中", paused: "已暂停", review: "待确认", done: "已完成", cancelled: "已取消",
+  clarifying: "clarifying", pending: "pending", running: "running", paused: "paused", review: "in review", done: "done", cancelled: "cancelled",
 };
 /** Single-width symbols keep columns aligned in every terminal. */
 export const GOAL_ICONS: Record<GoalStatus, string> = { clarifying: "?", pending: "○", running: "▶", paused: "‖", review: "◎", done: "✓", cancelled: "✗" };
@@ -15,7 +15,7 @@ const GOAL_COLORS: Record<GoalStatus, StatusColor> = {
   clarifying: "warning", pending: "muted", running: "accent", paused: "muted", review: "warning", done: "success", cancelled: "error",
 };
 export const TODO_ICONS: Record<TodoStatus, string> = { done: "✓", running: "▶", blocked: "✗", pending: "○" };
-export const TODO_LABELS: Record<TodoStatus, string> = { pending: "待执行", running: "执行中", blocked: "阻塞", done: "已完成" };
+export const TODO_LABELS: Record<TodoStatus, string> = { pending: "pending", running: "running", blocked: "blocked", done: "done" };
 const TODO_COLORS: Record<TodoStatus, StatusColor> = { done: "success", running: "accent", blocked: "error", pending: "muted" };
 
 export const GOAL_LEGEND = (["running", "review", "clarifying", "pending", "paused", "done", "cancelled"] as const)
@@ -63,8 +63,8 @@ export function goalListLabel(goal: Goal, paint: Paint = plain, maxText = Infini
 /** Grey second line of a TODO: completion time and done / blocked note. */
 export function todoNote(todo: GoalTodo): string | undefined {
   const parts = [
-    ...(todo.completedAt ? [`完成于 ${new Date(todo.completedAt).toLocaleString()}`] : []),
-    ...(todo.evidence ? [`${todo.status === "blocked" ? "阻塞说明" : "说明"}：${oneLine(todo.evidence)}`] : []),
+    ...(todo.completedAt ? [`done ${new Date(todo.completedAt).toLocaleString()}`] : []),
+    ...(todo.evidence ? [`${todo.status === "blocked" ? "Blocked because" : "Notes"}: ${oneLine(todo.evidence)}`] : []),
   ];
   return parts.length ? parts.join(" · ") : undefined;
 }
@@ -96,10 +96,10 @@ export function trackElapsed(goal: Goal, now = Date.now()) {
 
 export function formatDuration(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return "<1 分钟";
-  if (minutes < 60) return `${minutes} 分钟`;
+  if (minutes < 1) return "<1 min";
+  if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  return minutes % 60 ? `${hours} 小时 ${minutes % 60} 分钟` : `${hours} 小时`;
+  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
 }
 
 export function progress(goal: Goal): string {
@@ -118,7 +118,7 @@ export function todoLine(todo: GoalTodo, paint: Paint = plain, maxText = Infinit
 }
 
 /**
- * At most `max` lines: the focused TODO with its neighbours; the rest fold into "… 另有 N 项" markers.
+ * At most `max` lines: the focused TODO with its neighbours; the rest fold into "… N more" markers.
  */
 export function todoWindow(goal: Goal, max = 8, paint: Paint = plain, maxText = Infinity): string[] {
   const todos = goal.todos ?? [];
@@ -135,9 +135,9 @@ export function todoWindow(goal: Goal, max = 8, paint: Paint = plain, maxText = 
   }
   const end = start + size;
   return [
-    ...(start > 0 ? [paint("dim", `  … 另有 ${start} 项`)] : []),
+    ...(start > 0 ? [paint("dim", `  … ${start} more`)] : []),
     ...todos.slice(start, end).map(line),
-    ...(end < todos.length ? [paint("dim", `  … 另有 ${todos.length - end} 项`)] : []),
+    ...(end < todos.length ? [paint("dim", `  … ${todos.length - end} more`)] : []),
   ];
 }
 
@@ -148,12 +148,12 @@ export function statusBarText(goal: Goal, now = Date.now(), paint: Paint = plain
   const base = `#${goal.id} · ${progress(goal)} · ${formatDuration(elapsedMs(goal, now))}`;
   // Truncate before coloring so escape sequences are never cut.
   if (base.length + current.length > 78) current = `${current.slice(0, Math.max(0, 77 - base.length))}…`;
-  return `${goalIcon(goal, paint)} 目标 ${base}${focus ? ` · ${todoIcon(focus, paint)}${current.slice(2)}` : ""}`;
+  return `${goalIcon(goal, paint)} Goal ${base}${focus ? ` · ${todoIcon(focus, paint)}${current.slice(2)}` : ""}`;
 }
 
 export function runningWidget(goal: Goal, now = Date.now(), paint: Paint = plain): string[] {
   return [
-    `${goalIcon(goal, paint)} Goal #${goal.id} ${clip(oneLine(goal.text), 40)} · ${progress(goal)} · 已执行 ${formatDuration(elapsedMs(goal, now))} ${paint("dim", "· /goal status 查看详情")}`,
+    `${goalIcon(goal, paint)} Goal #${goal.id} ${clip(oneLine(goal.text), 40)} · ${progress(goal)} · ran ${formatDuration(elapsedMs(goal, now))} ${paint("dim", "· /goal status for details")}`,
     ...todoWindow(goal, 8, paint, 60),
   ];
 }
@@ -163,7 +163,7 @@ export function statusHeader(goal: Goal, now = Date.now(), paint: Paint = plain,
   const focus = focusTodo(goal);
   return [
     `${goalStatusText(goal, paint)} · #${goal.id} ${clip(oneLine(goal.text), maxText)}`,
-    `进度：${progress(goal)} · 累计执行 ${formatDuration(elapsedMs(goal, now))}${focus ? ` · ${focus.status === "running" ? "正在执行" : "下一项"}：TODO #${focus.id}` : ""}`,
+    `Progress: ${progress(goal)} · ${formatDuration(elapsedMs(goal, now))} total${focus ? ` · ${focus.status === "running" ? "running" : "next"}: TODO #${focus.id}` : ""}`,
   ];
 }
 
@@ -171,15 +171,15 @@ export function statusHeader(goal: Goal, now = Date.now(), paint: Paint = plain,
 export function approvalSummary(goal: Goal, paint: Paint = plain): string[] {
   if (!goal.approvals?.length) return [];
   const header = goal.approvalsConfirmed
-    ? paint("success", `审批清单（已在确认计划时批准，${goal.approvals.length} 项）：`)
-    : paint("warning", `审批清单（建议项，未批准；确认计划时一并批准，${goal.approvals.length} 项）：`);
+    ? paint("success", `Approvals (already granted with the plan, ${goal.approvals.length}): `)
+    : paint("warning", `Approvals (proposed, not granted; granting the plan grants them too, ${goal.approvals.length}): `);
   return [header, ...goal.approvals.flatMap((item, index) => [`  ${index + 1}. ${oneLine(item.action)}`, `     ${paint("dim", `$ ${oneLine(item.command)}`)}`])];
 }
 
 /** Full status of one goal, including completion times and done/blocked notes. */
 export function statusDetails(goal: Goal, now = Date.now(), paint: Paint = plain): string {
   const lines = statusHeader(goal, now, paint);
-  if (!goal.todos?.length) lines.push(goal.planConfirmed ? "暂无 TODO" : "尚未确认 TODO 计划");
+  if (!goal.todos?.length) lines.push(goal.planConfirmed ? "No TODOs yet" : "Plan not confirmed yet");
   for (const todo of goal.todos ?? []) lines.push(...todoListLines(todo, paint, "  "));
   lines.push(...approvalSummary(goal, paint));
   return lines.join("\n");
@@ -188,13 +188,13 @@ export function statusDetails(goal: Goal, now = Date.now(), paint: Paint = plain
 /** One-line-per-goal summary with the TODO in focus. */
 export function statusSummary(goals: readonly Goal[], now = Date.now(), paint: Paint = plain): string {
   const open = goals.filter((goal) => goal.status !== "done" && goal.status !== "cancelled");
-  if (!open.length) return "当前 Session 没有未完成的目标。用 /goal 查看全部目标。";
+  if (!open.length) return "No unfinished goals in this session. Use /goal to see all goals.";
   return [
-    `当前 Session · ${open.length} 个未完成目标（/goal status #<编号> 查看详情）`,
+    `This session · ${open.length} unfinished goals (/goal status #<id> for details)`,
     ...open.flatMap((goal) => {
       const focus = focusTodo(goal);
       return [
-        `${goalStatusText(goal, paint)} · #${goal.id} ${oneLine(goal.text)} · ${progress(goal)} · 累计执行 ${formatDuration(elapsedMs(goal, now))}`,
+        `${goalStatusText(goal, paint)} · #${goal.id} ${oneLine(goal.text)} · ${progress(goal)} · ${formatDuration(elapsedMs(goal, now))} total`,
         ...(focus ? [`    ${todoLine(focus, paint)}`] : []),
       ];
     }),

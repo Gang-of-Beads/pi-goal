@@ -1,5 +1,3 @@
-English | [中文](snippets.zh-CN.md)
-
 # Goal snippets
 
 A snippet is a goal definition reusable across all projects, in the same format as [`.goal.sexp` templates](sharing.md#format-v1). For example, the built-in `site-design` works in any frontend project.
@@ -17,7 +15,7 @@ A snippet is a goal definition reusable across all projects, in the same format 
 - Confirming creates a new goal (new UUIDv7) in the **current workspace**; the snippet itself is never modified.
 - A snippet without TODOs starts interactive clarification immediately (if a model is selected and the AI is idle; otherwise it is saved as awaiting clarification); a snippet with TODOs counts as a confirmed plan and **does not run automatically**.
 
-In the `/goal` panel you can also press `n` (or "＋ 新增目标" in RPC lists) and choose "从 Snippet 创建" (from snippet); typing `/goal @` autocompletes snippet names. The alias `/goal-snippet [name] [extra context]` behaves the same.
+In the `/goal` panel you can also press `n` (or "+ New goal" in RPC lists) and choose "From a snippet" (from snippet); typing `/goal @` autocompletes snippet names. The alias `/goal-snippet [name] [extra context]` behaves the same.
 
 ## Save
 
@@ -25,7 +23,7 @@ In the `/goal` panel you can also press `n` (or "＋ 新增目标" in RPC lists)
 /goal export 1 @landing-review
 ```
 
-Or select a goal in the panel and choose "保存为 Snippet" (save as snippet) (alias: `/goal-snippet-save <id> <name>`). An editor opens for review before saving; remove project-specific details (URLs, paths, business details) and sensitive content. Cancelling saves nothing. Only the goal definition is saved — no execution state, clarification answers or history.
+Or select a goal in the panel and choose "Save as snippet" (save as snippet) (alias: `/goal-snippet-save <id> <name>`). An editor opens for review before saving; remove project-specific details (URLs, paths, business details) and sensitive content. Cancelling saves nothing. Only the goal definition is saved — no execution state, clarification answers or history.
 
 Names may only contain lowercase letters, digits and hyphens, start with a letter or digit, and be at most 64 characters. An existing user snippet with the same name is never overwritten; delete the old file manually to update it.
 

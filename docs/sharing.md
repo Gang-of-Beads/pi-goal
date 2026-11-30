@@ -1,5 +1,3 @@
-English | [中文](sharing.zh-CN.md)
-
 # Sharing goal templates
 
 Full execution state stays in the goal JSON files under the Pi agent directory (see [Storage](storage.md)); a `.goal.sexp` file holds only the shareable goal definition.
@@ -13,7 +11,7 @@ Full execution state stays in the goal JSON files under the Pi agent directory (
 
 The id refers to a goal in the current workspace; the file path must end with `.goal.sexp`. The alias `/goal-export` behaves the same. The default file name is `<uuidv7>.goal.sexp`; paths are relative to the current workspace or absolute (write paths with spaces as is, without quotes). The parent directory must exist, and existing files are never overwritten.
 
-You can also select a goal in the `/goal` panel and choose "导出 Goal 模板" (export goal template). Interactive mode opens an editor so you can review, edit and remove sensitive text; cancelling writes nothing. Non-interactive mode exports the definition directly.
+You can also select a goal in the `/goal` panel and choose "Export goal template" (export goal template). Interactive mode opens an editor so you can review, edit and remove sensitive text; cancelling writes nothing. Non-interactive mode exports the definition directly.
 
 Only the goal text, constraints, acceptance criteria, structured objective / benchmarks / checks / review loop, the approval list (as suggestions, without the "approved" state) and TODO texts are exported — never the UUID, workspace, session, clarification answers, execution state, completion times, verification notes or history. The goal text itself may still be sensitive; check it before sharing. Constraints and acceptance criteria confirmed during clarification are saved as structured fields; information that older goals only kept in clarification answers is not extracted automatically and can be added in the export editor.
 
@@ -23,11 +21,11 @@ Only the goal text, constraints, acceptance criteria, structured objective / ben
 /goal import templates/health.goal.sexp
 ```
 
-Or press `n` in the `/goal` panel (or "＋ 新增目标" in RPC lists) and choose "导入 Goal 模板" (import goal template). Import shows the full definition and asks for confirmation:
+Or press `n` in the `/goal` panel (or "+ New goal" in RPC lists) and choose "Import a goal template" (import goal template). Import shows the full definition and asks for confirmation:
 
 - After confirming, a new UUIDv7 is created in the current workspace / session; the original goal is not overwritten.
 - All TODOs are reset to pending; no completion records are imported.
-- Confirming a template with TODOs confirms that plan, but it **does not run automatically**; start it with "执行 / 继续" (run / continue) in the panel.
+- Confirming a template with TODOs confirms that plan, but it **does not run automatically**; start it with "Run / continue" (run / continue) in the panel.
 - A template without TODOs is saved as awaiting clarification and still needs questions and a confirmed plan.
 - The template's `approvals` are **suggested approvals only**: after import (including from snippets) they are not approved, the AI treats them as actions to ask about during execution, and they are approved only when a plan is clarified and confirmed again.
 - Cancelling creates nothing. Import needs the TUI or an RPC client that supports dialogs.
@@ -106,6 +104,6 @@ The example has no pre-confirmed TODOs: after creation, clarify the actual page 
 - This is a bounded execution / review protocol for the current AI, **not an independent scheduler implemented by the plugin**, and the model is not guaranteed to follow every rule. Continuing after a pause is a new run. Templates never execute code or start background loops.
 - Checks require actual browser rendering at relevant mobile / tablet / desktop sizes and interaction states; motion and micro-interactions cannot pass on static screenshots alone. If references are inaccessible or a browser or evidence is missing, the AI should report a blocker rather than pretend the benchmark was met.
 - "no visible improvement remaining" is a review target, not provable perfection or an award promise. The final report states the review scope, uncertainty, evidence and remaining gaps per dimension, and you confirm the whole goal.
-- "查看目标定义" (view goal definition) in the panel shows the full structure; JSON storage and S-expression export keep all of these fields.
+- "View the goal definition" (view goal definition) in the panel shows the full structure; JSON storage and S-expression export keep all of these fields.
 
 [Back to README](../README.md)

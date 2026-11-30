@@ -14,7 +14,7 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const SUFFIX = ".goal.sexp";
 
 export function validateSnippetName(name: string): string {
-  if (!NAME.test(name)) throw new Error("Snippet 名称只能包含小写字母、数字和连字符，且以字母或数字开头（最多 64 个字符）。");
+  if (!NAME.test(name)) throw new Error("Snippet name may only contain lowercase letters, digits and hyphens, must start with a letter or digit, and is at most 64 characters.");
   return name;
 }
 
