@@ -13,10 +13,10 @@ import { approvalSummary, goalListLabel, goalStatusText, sortGoals, statusCounts
 const SUMMARY_LIMIT = 3;
 /** Saved history entries per goal; older ones only grow the file, the newest tell the story. */
 const HISTORY_LIMIT = 50;
-const RUN_NOW = "确认并立即执行";
-const RUN_LATER = "确认，稍后从 /goal 执行";
-const EDIT_TODOS = "编辑 TODO";
-const CANCEL_PLAN = "取消";
+const RUN_NOW = "Confirm and run now";
+const RUN_LATER = "Confirm, run later from /goal";
+const EDIT_TODOS = "Edit TODOs";
+const CANCEL_PLAN = "Cancel";
 
 export type GoalStatus = "clarifying" | "pending" | "running" | "paused" | "review" | "done" | "cancelled";
 export type TodoStatus = "pending" | "running" | "blocked" | "done";
@@ -202,7 +202,7 @@ function reviewInstructions(goal: Goal): string {
 
 
 function todoLabel(todo: GoalTodo): string {
-  const time = todo.completedAt ? ` · 完成于 ${new Date(todo.completedAt).toLocaleString()}` : "";
+  const time = todo.completedAt ? ` · done ${new Date(todo.completedAt).toLocaleString()}` : "";
   return `TODO #${todo.id} [${TODO_LABELS[todo.status]}] ${todo.text.replace(/\s+/g, " ")}${time}`;
 }
 
@@ -270,7 +270,7 @@ export default function goalExtension(pi: ExtensionAPI) {
     const running = state.goals.find((goal) => goal.status === "running" && goal.id === activeId);
     const resumable = running ? undefined : resumableGoal();
     ctx.ui.setStatus("pi-goal", running ? statusBarText(running, undefined, paint)
-      : resumable ? paint("warning", `↩ 下条消息将续接目标 #${resumable.id} · /goal 暂停可取消`) : undefined);
+      : resumable ? paint("warning", `↩ the next message resumes goal #${resumable.id} · /goal pause cancels it`) : undefined);
     if (running) {
       // Elapsed time is shown in minutes, so a once-a-minute repaint keeps it current.
       tickerCtx = ctx;
@@ -291,9 +291,9 @@ export default function goalExtension(pi: ExtensionAPI) {
     // The header already counts every status, so the fold line only says how many are not listed;
     // with nothing unfinished the header alone says so.
     ctx.ui.setWidget("pi-goal", goals.length ? [
-      `Goals · ${goals.length} 个目标 · ${statusCounts(goals, paint)}${shown.length ? "" : " · 均已结束"} · /goal 管理`,
+      `Goals · ${goals.length} goals · ${statusCounts(goals, paint)}${shown.length ? "" : " · all finished"} · /goal to manage`,
       ...shown.map((goal) => goalListLabel(goal, paint, 40)),
-      ...(shown.length && hidden.length ? [paint("dim", `… 另有 ${hidden.length} 个未列出`)] : []),
+      ...(shown.length && hidden.length ? [paint("dim", `… ${hidden.length} more not listed`)] : []),
     ] : undefined);
   }
 
@@ -357,13 +357,13 @@ export default function goalExtension(pi: ExtensionAPI) {
       const validated = validateGoals(loaded.goals);
       state = { goals: validated.goals, nextId: validated.nextId };
       for (const goal of loaded.goals) if (goal.uuid) persisted.set(goal.uuid, JSON.stringify(goal));
-      for (const error of [...loaded.errors, ...validated.errors]) ctx.ui.notify(`目标文件无效，已跳过（文件未修改，请手动修复）：${error}`, "warning");
-      if (validated.renumbered.length) ctx.ui.notify(`目标编号重复，已重新编号：${validated.renumbered.join("，")}`, "warning");
+      for (const error of [...loaded.errors, ...validated.errors]) ctx.ui.notify(`Invalid goal file, skipped (the file is untouched; fix it by hand):${error}`, "warning");
+      if (validated.renumbered.length) ctx.ui.notify(`Duplicate goal ids, renumbered:${validated.renumbered.join("，")}`, "warning");
       save(ctx);
     } catch (error) {
       state = { goals: [], nextId: 1 };
       storageError = errorMessage(error);
-      ctx.ui.notify(`加载目标失败：${storageError}`, "error");
+      ctx.ui.notify(`Failed to load goals: ${storageError}`, "error");
     }
     refresh(ctx);
   }
@@ -385,7 +385,7 @@ export default function goalExtension(pi: ExtensionAPI) {
     const now = new Date().toISOString();
     // Reject text that could not be reloaded later (e.g. over the 64 KiB template limit).
     try { serializeGoalTemplate(templateFromGoal({ id: 1, text: text.trim(), status: "clarifying" })); } catch (error) {
-      ctx.ui.notify(`目标文本无效，未创建：${String(error)}`, "warning");
+      ctx.ui.notify(`Invalid goal text, not created: ${String(error)}`, "warning");
       return undefined;
     }
     const goal: Goal = { id: allocateId(ctx), uuid: uuidv7(), workspace: resolve(ctx.cwd), sessionId: ctx.sessionManager.getSessionId(), createdAt: now, updatedAt: now, text: text.trim(), status: "clarifying", todos: [], answers: [], planConfirmed: false };
@@ -401,12 +401,12 @@ export default function goalExtension(pi: ExtensionAPI) {
 
   function start(goal: Goal, ctx: ExtensionContext): boolean {
     if (!ctx.isIdle() || activeId !== undefined) {
-      ctx.ui.notify("AI 正在执行，请等待或先暂停当前目标。", "warning");
+      ctx.ui.notify("The AI is running; wait for it, or pause the current goal first.", "warning");
       return false;
     }
     if (!goal.planConfirmed || !goal.todos?.length) return clarify(goal, ctx);
     if (!modelReady(ctx)) {
-      ctx.ui.notify("未选择可用模型（或缺少凭据），无法执行目标。", "warning");
+      ctx.ui.notify("No usable model selected (or missing credentials); the goal cannot run.", "warning");
       return false;
     }
     const previousStatus = goal.status;
@@ -433,11 +433,11 @@ export default function goalExtension(pi: ExtensionAPI) {
 
   function clarify(goal: Goal, ctx: ExtensionContext): boolean {
     if (!modelReady(ctx)) {
-      ctx.ui.notify(`未选择可用模型（或缺少凭据）；目标 #${goal.id} 已保存为待澄清，配置后可在面板继续。`, "warning");
+      ctx.ui.notify(`No usable model selected (or missing credentials); goal #${goal.id} is saved as clarifying — continue from the panel once it is set.`, "warning");
       return false;
     }
     if (!ctx.isIdle() || activeId !== undefined) {
-      ctx.ui.notify("AI 正在执行；目标已保存，可稍后在面板继续澄清。", "warning");
+      ctx.ui.notify("The AI is running; the goal is saved and can be clarified later from the panel.", "warning");
       return false;
     }
     const previousStatus = goal.status;
@@ -507,7 +507,7 @@ export default function goalExtension(pi: ExtensionAPI) {
       if (params.action === "ask") {
         const question = params.question?.trim();
         if (!question) throw new Error("A question is required.");
-        const title = `目标 #${goal.id} · ${question}`;
+        const title = `Goal #${goal.id} · ${question}`;
         let answer: string | undefined;
         if (params.kind === "confirm") answer = await chooseYesNo(ctx, title);
         else if (params.options?.length && params.multiple) answer = (await chooseMany(ctx, title, params.options))?.join("；");
@@ -526,20 +526,20 @@ export default function goalExtension(pi: ExtensionAPI) {
       if ([...constraints, ...acceptance].some((text) => !text)) throw new Error("Constraints and acceptance criteria must not be blank.");
       const approvals = validateApprovals(params.approvals ?? definition.approvals ?? []);
       const approvalText = approvals.length
-        ? ["审批清单（确认计划即一并批准以下操作，执行中不再逐一询问；清单外或范围变化仍会询问）：", ...approvalLines(approvals)].join("\n")
-        : "审批清单：无。执行中如需高影响操作仍会单独询问。";
+        ? ["Approvals (confirming the plan approves all of these; nothing more is asked while it runs — anything outside the list or out of scope is still asked):", ...approvalLines(approvals)].join("\n")
+        : "Approvals: none. High-impact actions during the run are still asked individually.";
       let texts = params.todos.map((text) => text.trim());
       let choice: string | undefined;
       // One keyboard step: the first option (run now) is the default cursor position.
       for (;;) {
-        choice = await ctx.ui.select(`确认目标 #${goal.id} 的 ${texts.length} 项 TODO？\n\n${approvalText}\n\n${serializeGoalTemplate({ ...definition, approvals: undefined, constraints, acceptance, todos: texts })}`, [RUN_NOW, RUN_LATER, EDIT_TODOS, CANCEL_PLAN], { blockedKind: "permission" });
+        choice = await ctx.ui.select(`Confirm the ${texts.length} TODOs of goal #${goal.id}?\n\n${approvalText}\n\n${serializeGoalTemplate({ ...definition, approvals: undefined, constraints, acceptance, todos: texts })}`, [RUN_NOW, RUN_LATER, EDIT_TODOS, CANCEL_PLAN], { blockedKind: "permission" });
         if (!valid() || !choice || choice === CANCEL_PLAN) return stopped();
         if (choice !== EDIT_TODOS) break;
-        const edited = await ctx.ui.editor(`目标 #${goal.id} · 编辑 TODO（每行一项）`, texts.join("\n"));
+        const edited = await ctx.ui.editor(`Goal #${goal.id} · edit TODOs (one per line)`, texts.join("\n"));
         if (!valid()) return stopped();
         const lines = edited?.split("\n").map((text) => text.trim()).filter(Boolean) ?? [];
         if (lines.length) texts = lines;
-        else ctx.ui.notify("TODO 未修改（编辑已取消或内容为空）。", "info");
+        else ctx.ui.notify("TODO left unchanged (the edit was cancelled or empty).", "info");
       }
       goal.todos = texts.map((text, index) => ({ id: index + 1, text, status: "pending" }));
       goal.constraints = constraints;
@@ -682,7 +682,7 @@ export default function goalExtension(pi: ExtensionAPI) {
   pi.registerTool({
     name: "goal_complete",
     label: "Goal complete",
-    description: "Accept a goal as done once every TODO is done (with evidence), as the panel's 标记完成 does; needed for goals with a review contract, which never complete on their own. By default the user confirms in a dialog. Pass confirm: false only when the user has already accepted this goal in the conversation.",
+    description: "Accept a goal as done once every TODO is done (with evidence), as the panel's Mark complete does; needed for goals with a review contract, which never complete on their own. By default the user confirms in a dialog. Pass confirm: false only when the user has already accepted this goal in the conversation.",
     parameters: Type.Object({
       id: Type.String({ description: "Goal `#id`, or `project#id` for another project." }),
       confirm: Type.Optional(Type.Boolean({ description: "Ask the user in a dialog first (default true)." })),
@@ -700,7 +700,7 @@ export default function goalExtension(pi: ExtensionAPI) {
       }
       if (params.confirm !== false) {
         if (!ctx.hasUI) throw new Error("Confirming needs a UI; pass confirm: false only if the user already accepted the goal in the conversation.");
-        const accepted = await ctx.ui.confirm(`验收目标 #${goal.id}？`, `${goal.text.split("\n")[0]}\n\n所有 TODO 已完成，验收后目标标记为完成，之后仍可重新打开。`);
+        const accepted = await ctx.ui.confirm(`Accept goal #${goal.id}?`, `${goal.text.split("\n")[0]}\n\nEvery TODO is done. Accepting marks the goal complete; it can still be reopened afterwards.`);
         if (!accepted) throw new Error(`The user did not accept goal ${params.id}; it stays ${goal.status}.`);
       }
       if (resumableId === goal.id) resumableId = undefined;
@@ -713,7 +713,7 @@ export default function goalExtension(pi: ExtensionAPI) {
   pi.registerTool({
     name: "goal_reopen",
     label: "Goal reopen",
-    description: "Reopen a done or cancelled goal, as the panel's 重新打开 does: pending with a confirmed plan, otherwise clarifying. TODOs keep their state; run it again with goal_run.",
+    description: "Reopen a done or cancelled goal, as the panel's Reopen does: pending with a confirmed plan, otherwise clarifying. TODOs keep their state; run it again with goal_run.",
     parameters: Type.Object({ id: Type.String({ description: "Goal `#id`, or `project#id` for another project." }) }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const goal = goalForTool(params.id, ctx);
@@ -750,7 +750,7 @@ export default function goalExtension(pi: ExtensionAPI) {
       autoStartId = undefined;
       if (goal.status !== "pending" || !goal.planConfirmed) return;
       // Prompts sent while settling are deferred by Pi until the planning run has fully ended.
-      if (event.aborted || runFailed) ctx.ui.notify(`目标 #${goal.id} 已确认，但规划运行被中断，未自动执行；可在 /goal 中启动。`, "warning");
+      if (event.aborted || runFailed) ctx.ui.notify(`Goal #${goal.id} is confirmed, but the planning run was interrupted and it did not start; start it from /goal.`, "warning");
       else start(goal, ctx);
       return;
     }
@@ -761,7 +761,7 @@ export default function goalExtension(pi: ExtensionAPI) {
     // Every TODO done (each with verification evidence): mark the goal done; it can be reopened.
     if (goal.status === "review" && autoCompletes(goal)) {
       goal.status = "done";
-      ctx.ui.notify(`目标 #${goal.id} 的 TODO 已全部完成，已自动标记完成；如需继续可在 /goal 中重新打开。`, "info");
+      ctx.ui.notify(`Every TODO of goal #${goal.id} is done, so it was marked complete; reopen it from /goal to continue.`, "info");
     }
     // Unfinished work after a run that worked on the goal: my next message continues it (once).
     resumableId = goal.status === "review" && runWorked && goal.todos?.some((todo) => todo.status !== "done") ? goal.id : undefined;
@@ -822,16 +822,16 @@ export default function goalExtension(pi: ExtensionAPI) {
   async function cancel(goal: Goal, ctx: ExtensionContext, isCurrent: () => boolean, decide?: boolean): Promise<boolean> {
     let rollback = decide ?? false;
     if (decide === undefined) {
-      const choice = await ctx.ui.select(`取消目标 #${goal.id}：是否回滚所有操作？`, [
-        "取消目标，保留已有操作",
-        "取消目标，回滚所有操作",
-        "返回",
+      const choice = await ctx.ui.select(`Cancel goal #${goal.id}: roll back everything it did?`, [
+        "Cancel goal, keep what was done",
+        "Cancel goal and roll back",
+        "Back",
       ], { blockedKind: "permission" });
-      if (!isCurrent() || !choice || choice === "返回") return false;
-      rollback = choice === "取消目标，回滚所有操作";
+      if (!isCurrent() || !choice || choice === "Back") return false;
+      rollback = choice === "Cancel goal and roll back";
     }
     if (rollback && activeId !== goal.id && (!ctx.isIdle() || activeId !== undefined)) {
-      ctx.ui.notify("其他任务正在执行，无法安全启动回滚。请等待其结束后重试。", "warning");
+      ctx.ui.notify("Another task is running; a rollback cannot start safely. Wait for it to finish and retry.", "warning");
       return false;
     }
     const wasActive = activeId === goal.id;
@@ -848,7 +848,7 @@ export default function goalExtension(pi: ExtensionAPI) {
     if (wasActive && waitForIdle) await waitForIdle.call(ctx);
     if (!isCurrent()) return true;
     if (!ctx.isIdle() || activeId !== undefined) {
-      ctx.ui.notify("目标已取消，但 AI 尚未空闲；未启动回滚。请稍后在目标面板重试。", "warning");
+      ctx.ui.notify("Goal cancelled, but the AI is not idle yet; no rollback started. Retry from the goal panel later.", "warning");
       return true;
     }
     pi.sendUserMessage([
@@ -879,22 +879,22 @@ export default function goalExtension(pi: ExtensionAPI) {
       } else {
         // Dialog-only clients: one line per TODO, symbol plus note.
         const labels = todos.map((item) => [todoLine(item), todoNote(item)].filter(Boolean).join(" · "));
-        const selected = await ctx.ui.select(title, [...labels, "返回目标列表"]);
-        if (!isCurrent() || !selected || selected === "返回目标列表") return;
+        const selected = await ctx.ui.select(title, [...labels, "Back to the goal list"]);
+        if (!isCurrent() || !selected || selected === "Back to the goal list") return;
         todo = todos[labels.indexOf(selected)];
       }
       if (!todo) continue;
       const action = await ctx.ui.select(todoListLines(todo, paint).join("\n"), [
-        todo.status === "done" ? "重新打开 TODO" : "标记 TODO 完成", "返回 TODO",
+        todo.status === "done" ? "Reopen TODO" : "Mark TODO done", "Back to TODOs",
       ]);
       if (!isCurrent()) return;
-      if (action !== "标记 TODO 完成" && action !== "重新打开 TODO") continue;
+      if (action !== "Mark TODO done" && action !== "Reopen TODO") continue;
       if (activeId !== undefined || goal.status === "cancelled" || !goal.planConfirmed) {
-        ctx.ui.notify("请先确认计划并暂停执行；已取消的目标须先重新打开。", "warning");
+        ctx.ui.notify("Confirm the plan and pause execution first; a cancelled goal must be reopened before that.", "warning");
         continue;
       }
-      if (action === "标记 TODO 完成") {
-        const evidence = await ctx.ui.editor(`TODO #${todo.id} · 完成说明 / 验证依据`);
+      if (action === "Mark TODO done") {
+        const evidence = await ctx.ui.editor(`TODO #${todo.id} · what was done / the evidence`);
         if (!isCurrent()) return;
         if (!evidence?.trim()) continue;
         todo.status = "done";
@@ -902,7 +902,7 @@ export default function goalExtension(pi: ExtensionAPI) {
         todo.evidence = evidence.trim();
         if (autoCompletes(goal) && goal.status !== "done") {
           goal.status = "done";
-          ctx.ui.notify(`目标 #${goal.id} 的 TODO 已全部完成，已自动标记完成。`, "info");
+          ctx.ui.notify(`Every TODO of goal #${goal.id} is done, so it was marked complete.`, "info");
         }
       } else {
         todo.status = "pending";
@@ -921,9 +921,9 @@ export default function goalExtension(pi: ExtensionAPI) {
     try {
       const registry = knownWorkspaces(getAgentDir());
       directories = registry.workspaces;
-      for (const error of registry.errors) ctx.ui.notify(`目标目录无效，已跳过：${error}`, "warning");
+      for (const error of registry.errors) ctx.ui.notify(`Invalid goal directory, skipped: ${error}`, "warning");
     } catch (error) {
-      ctx.ui.notify(`无法读取目标目录：${String(error)}`, "warning");
+      ctx.ui.notify(`Cannot read the goal directory: ${String(error)}`, "warning");
     }
     for (const directory of directories) {
       if (directory === workspace) continue;
@@ -931,24 +931,24 @@ export default function goalExtension(pi: ExtensionAPI) {
         const loaded = new GoalStorage(getAgentDir(), directory).load();
         const validated = validateGoals(loaded.goals);
         const errors = [...loaded.errors, ...validated.errors];
-        if (errors.length) ctx.ui.notify(`workspace ${directory} 中有 ${errors.length} 个目标文件无效，已跳过`, "warning");
+        if (errors.length) ctx.ui.notify(`${errors.length} goal files in workspace ${directory} are invalid and were skipped`, "warning");
         all.push(...validated.goals.map((goal) => ({ ...goal, workspace: directory })));
       } catch (error) {
-        ctx.ui.notify(`无法读取 workspace ${directory}：${String(error)}`, "warning");
+        ctx.ui.notify(`Cannot read workspace ${directory}: ${String(error)}`, "warning");
       }
     }
     return [
-      { title: "当前 Session", goals: sortGoals(state.goals.filter((goal) => goal.sessionId === ctx.sessionManager.getSessionId())) },
-      { title: "当前 Workspace", goals: sortGoals(state.goals) },
-      { title: "所有 Goal", goals: sortGoals(all) },
+      { title: "This session", goals: sortGoals(state.goals.filter((goal) => goal.sessionId === ctx.sessionManager.getSessionId())) },
+      { title: "This workspace", goals: sortGoals(state.goals) },
+      { title: "All goals", goals: sortGoals(all) },
     ];
   }
 
   /** Create a new goal from a data-only template after explicit confirmation. */
   async function createFromTemplate(template: GoalTemplate, title: string, ctx: ExtensionCommandContext): Promise<Goal | undefined> {
-    if (!ctx.hasUI) throw new Error("需要交互式确认，请使用 TUI 或支持对话框的 RPC 客户端。");
+    if (!ctx.hasUI) throw new Error("This needs interactive confirmation; use the TUI or an RPC client with dialogs.");
     const currentGeneration = generation;
-    const confirmed = await ctx.ui.confirm(title, `${serializeGoalTemplate(template)}\n仅作为目标数据导入，不执行表达式或自动执行任务。请确认内容可信；旧状态和完成记录不会导入。`);
+    const confirmed = await ctx.ui.confirm(title, `${serializeGoalTemplate(template)}\nImported as goal data only: no expressions run and nothing starts. Check that it is trustworthy; old state and completion records are not imported.`);
     if (!confirmed || generation !== currentGeneration) return undefined;
     const now = new Date().toISOString();
     const goal: Goal = {
@@ -966,43 +966,43 @@ export default function goalExtension(pi: ExtensionAPI) {
   }
 
   async function importTemplate(path: string, ctx: ExtensionCommandContext) {
-    const goal = await createFromTemplate(readGoalTemplate(resolve(ctx.cwd, path)), "导入 Goal 模板并确认计划？", ctx);
-    if (goal) ctx.ui.notify(`已导入目标 #${goal.id}，未自动执行。`, "info");
+    const goal = await createFromTemplate(readGoalTemplate(resolve(ctx.cwd, path)), "Import a goal template and confirm its plan?", ctx);
+    if (goal) ctx.ui.notify(`Imported goal #${goal.id}; it did not start.`, "info");
   }
 
   function snippetLabel(snippet: GoalSnippet): string {
-    return `${snippet.name} [${snippet.source === "user" ? "我的" : "内置"}] ${snippet.template.title.replace(/\s+/g, " ")}`;
+    return `${snippet.name} [${snippet.source === "user" ? "mine" : "built-in"}] ${snippet.template.title.replace(/\s+/g, " ")}`;
   }
 
   function loadSnippets(ctx: ExtensionContext): GoalSnippet[] {
     const { snippets, errors } = listSnippets(getAgentDir());
-    for (const error of errors) ctx.ui.notify(`Snippet 无效，已跳过：${error}`, "warning");
+    for (const error of errors) ctx.ui.notify(`Invalid snippet, skipped: ${error}`, "warning");
     return snippets;
   }
 
   /** Instantiate a reusable snippet in the current workspace; project context is appended to the goal text. */
   async function useSnippet(snippet: GoalSnippet, context: string, ctx: ExtensionCommandContext): Promise<boolean> {
     const template = { ...snippet.template, title: context.trim() ? `${snippet.template.title}\n\n${context.trim()}` : snippet.template.title };
-    const goal = await createFromTemplate(template, `使用 Snippet「${snippet.name}」创建目标？`, ctx);
+    const goal = await createFromTemplate(template, `Create a goal from snippet "${snippet.name}"?`, ctx);
     if (!goal) return false;
     if (goal.planConfirmed) {
-      ctx.ui.notify(`已从 Snippet 创建目标 #${goal.id}，计划已确认，未自动执行。`, "info");
+      ctx.ui.notify(`Created goal #${goal.id} from the snippet with its plan confirmed; it did not start.`, "info");
       return false;
     }
     if (clarify(goal, ctx)) return true;
-    ctx.ui.notify(`已从 Snippet 创建目标 #${goal.id}，保存为待澄清。`, "info");
+    ctx.ui.notify(`Created goal #${goal.id} from the snippet as clarifying.`, "info");
     return false;
   }
 
   async function pickSnippet(ctx: ExtensionCommandContext): Promise<boolean> {
     const currentGeneration = generation;
     const snippets = loadSnippets(ctx);
-    if (!snippets.length) { ctx.ui.notify("暂无 Snippet。可用 /goal export <编号> @<名称> 保存。", "info"); return false; }
+    if (!snippets.length) { ctx.ui.notify("No snippets yet. /goal export <id> @<name> saves one.", "info"); return false; }
     const labels = snippets.map(snippetLabel);
-    const selected = await ctx.ui.select("Goal Snippets", [...labels, "返回"]);
+    const selected = await ctx.ui.select("Goal Snippets", [...labels, "Back"]);
     const snippet = snippets[labels.indexOf(selected ?? "")];
     if (!snippet || generation !== currentGeneration) return false;
-    const context = await ctx.ui.editor(`Snippet「${snippet.name}」· 补充本项目信息（页面、URL、范围等，可留空）`);
+    const context = await ctx.ui.editor(`Snippet "${snippet.name}" · add this project's details (page, URL, scope, may be empty)`);
     if (context === undefined || generation !== currentGeneration) return false;
     return useSnippet(snippet, context, ctx);
   }
@@ -1012,33 +1012,33 @@ export default function goalExtension(pi: ExtensionAPI) {
     const currentGeneration = generation;
     let template = templateFromGoal(goal);
     if (ctx.hasUI) {
-      const edited = await ctx.ui.editor(`审阅 Snippet「${name}」（将用于所有项目；请移除项目专属信息和敏感内容）`, serializeGoalTemplate(template));
+      const edited = await ctx.ui.editor(`Review snippet "${name}" (it applies to every project; strip project-specific and sensitive content)`, serializeGoalTemplate(template));
       if (edited === undefined || generation !== currentGeneration) return;
       template = parseGoalTemplate(edited);
     }
-    ctx.ui.notify(`已保存 Snippet ${saveSnippet(getAgentDir(), name, template)}`, "info");
+    ctx.ui.notify(`Saved snippet ${saveSnippet(getAgentDir(), name, template)}`, "info");
   }
 
   async function exportTemplate(goal: Goal, path: string, ctx: ExtensionCommandContext) {
     const currentGeneration = generation;
     let template = templateFromGoal(goal);
     if (ctx.hasUI) {
-      const edited = await ctx.ui.editor("审阅分享内容（不含执行记录；请自行移除文本中的敏感信息）", serializeGoalTemplate(template));
+      const edited = await ctx.ui.editor("Review the shared content (no run history; strip anything sensitive)", serializeGoalTemplate(template));
       if (edited === undefined || generation !== currentGeneration) return;
       template = parseGoalTemplate(edited);
     }
     const destination = resolve(ctx.cwd, path);
     writeGoalTemplate(destination, template);
-    ctx.ui.notify(`已导出 ${destination}`, "info");
+    ctx.ui.notify(`Exported ${destination}`, "info");
   }
 
   async function sharing(action: () => Promise<void>, ctx: ExtensionContext) {
-    try { await action(); } catch (error) { ctx.ui.notify(`Goal 模板操作失败：${String(error)}`, "error"); }
+    try { await action(); } catch (error) { ctx.ui.notify(`Goal template action failed: ${String(error)}`, "error"); }
   }
 
   function goalDetails(goal: Goal, paint: Paint = plain): string {
     return [
-      `${goalStatusText(goal, paint)} · #${goal.id} ${goal.text.replace(/\s+/g, " ")}`, `Workspace: ${goal.workspace}`, `Session: ${goal.sessionId ?? "未知"}`, `UUID: ${goal.uuid}`,
+      `${goalStatusText(goal, paint)} · #${goal.id} ${goal.text.replace(/\s+/g, " ")}`, `Workspace: ${goal.workspace}`, `Session: ${goal.sessionId ?? "unknown"}`, `UUID: ${goal.uuid}`,
       ...(goal.todos ?? []).flatMap((todo) => todoListLines(todo, paint, "  ")),
       ...approvalSummary(goal, paint),
       "", serializeGoalTemplate(templateFromGoal(goal)),
@@ -1051,15 +1051,15 @@ export default function goalExtension(pi: ExtensionAPI) {
    */
   function menuActions(goal: Goal): string[] {
     const active = goal.status === "running" || activeId === goal.id;
-    const run = goal.planConfirmed ? "执行 / 继续" : "继续澄清";
-    const primary = active ? "暂停" : goal.status === "done" ? "重新打开" : allTodosDone(goal) ? "标记完成" : run;
+    const run = goal.planConfirmed ? "Run / continue" : "Keep clarifying";
+    const primary = active ? "Pause" : goal.status === "done" ? "Reopen" : allTodosDone(goal) ? "Mark complete" : run;
     return [
       primary,
       ...(!active && primary !== run ? [run] : []),
-      ...(!active && goal.status !== "done" && primary !== "标记完成" ? ["标记完成"] : []),
-      "展开 TODO", "查看目标定义", "修改",
-      ...(active || goal.status === "done" || goal.status === "paused" ? [] : ["暂停"]),
-      "导出 Goal 模板", "保存为 Snippet", "取消目标", "删除", "返回列表",
+      ...(!active && goal.status !== "done" && primary !== "Mark complete" ? ["Mark complete"] : []),
+      "Expand TODOs", "View the goal definition", "Edit",
+      ...(active || goal.status === "done" || goal.status === "paused" ? [] : ["Pause"]),
+      "Export goal template", "Save as snippet", "Cancel goal", "Delete", "Back to the list",
     ];
   }
 
@@ -1067,41 +1067,41 @@ export default function goalExtension(pi: ExtensionAPI) {
   async function goalMenu(goal: Goal, ctx: ExtensionCommandContext, isCurrent: () => boolean): Promise<"exit" | "back" | "done"> {
     const action = await ctx.ui.select(goalListLabel(goal, paintFor(ctx)), menuActions(goal));
     if (!isCurrent()) return "exit";
-    if (!action || action === "返回列表") return "back";
+    if (!action || action === "Back to the list") return "back";
     return runAction(goal, action, ctx, isCurrent);
   }
 
   /** Shared by the action menu and panel shortcuts, so both apply the same state checks. */
   async function runAction(goal: Goal, action: string, ctx: ExtensionCommandContext, isCurrent: () => boolean): Promise<"exit" | "back" | "done"> {
     // A run may have settled while a dialog was open; operations check live state.
-    if (action === "查看目标定义") {
-      await ctx.ui.select([...approvalSummary(goal, paintFor(ctx)), serializeGoalTemplate(templateFromGoal(goal))].join("\n"), ["返回列表"]);
-    } else if (action === "展开 TODO") {
+    if (action === "View the goal definition") {
+      await ctx.ui.select([...approvalSummary(goal, paintFor(ctx)), serializeGoalTemplate(templateFromGoal(goal))].join("\n"), ["Back to the list"]);
+    } else if (action === "Expand TODOs") {
       await todoPanel(goal, ctx, isCurrent);
-    } else if (action === "执行 / 继续" || action === "继续澄清") {
+    } else if (action === "Run / continue" || action === "Keep clarifying") {
       if (start(goal, ctx)) return "exit";
-    } else if (action === "导出 Goal 模板") {
-      const path = await ctx.ui.editor("导出文件路径（.goal.sexp，不覆盖已有文件）", `${goal.uuid}.goal.sexp`);
+    } else if (action === "Export goal template") {
+      const path = await ctx.ui.editor("Export path (.goal.sexp, never overwrites an existing file)", `${goal.uuid}.goal.sexp`);
       if (!isCurrent()) return "exit";
       if (path?.trim()) await sharing(() => exportTemplate(goal, path.trim(), ctx), ctx);
-    } else if (action === "保存为 Snippet") {
-      const name = await ctx.ui.input("Snippet 名称（小写字母、数字、连字符）", "site-design");
+    } else if (action === "Save as snippet") {
+      const name = await ctx.ui.input("Snippet name (lowercase letters, digits, hyphens)", "site-design");
       if (!isCurrent()) return "exit";
       if (name?.trim()) await sharing(() => saveAsSnippet(goal, name.trim(), ctx), ctx);
-    } else if (action === "取消目标") {
+    } else if (action === "Cancel goal") {
       if (await cancel(goal, ctx, isCurrent)) return "exit";
-    } else if (action === "暂停") {
+    } else if (action === "Pause") {
       if (goal.status !== "done") pause(goal, ctx);
-    } else if (action === "修改") {
+    } else if (action === "Edit") {
       if (activeId !== undefined) {
-        ctx.ui.notify("请先暂停目标，等待 AI 停止后再修改。", "warning");
+        ctx.ui.notify("Pause the goal and wait for the AI to stop before editing.", "warning");
         return "done";
       }
-      const text = await ctx.ui.editor(`修改目标 #${goal.id}`, goal.text);
+      const text = await ctx.ui.editor(`Edit goal #${goal.id}`, goal.text);
       if (!isCurrent()) return "exit";
       if (text?.trim()) {
         try { serializeGoalTemplate(templateFromGoal({ ...goal, text: text.trim() })); } catch (error) {
-          ctx.ui.notify(`目标文本无效，未修改：${String(error)}`, "warning");
+          ctx.ui.notify(`Invalid goal text, not changed: ${String(error)}`, "warning");
           return "done";
         }
         goal.text = text.trim();
@@ -1111,8 +1111,8 @@ export default function goalExtension(pi: ExtensionAPI) {
         goal.status = "clarifying";
         save(ctx);
       }
-    } else if (action === "删除") {
-      if (await ctx.ui.confirm(`删除目标 #${goal.id}？`, "只删除目标记录，不撤销文件或资源改动；正在执行的目标会被暂停。")) {
+    } else if (action === "Delete") {
+      if (await ctx.ui.confirm(`Delete goal #${goal.id}?`, "Deletes the goal record only, without undoing file or resource changes; a running goal is paused.")) {
         if (!isCurrent()) return "exit";
         if (activeId === goal.id) pause(goal, ctx);
         storage!.remove(goal);
@@ -1121,16 +1121,16 @@ export default function goalExtension(pi: ExtensionAPI) {
         save(ctx);
         return "back";
       }
-    } else if (action === "标记完成" || action === "重新打开") {
+    } else if (action === "Mark complete" || action === "Reopen") {
       if (goal.status === "running" || activeId === goal.id) {
-        ctx.ui.notify("请先暂停目标，等待 AI 停止。", "warning");
+        ctx.ui.notify("Pause the goal and wait for the AI to stop.", "warning");
         return "done";
       }
-      if (action === "标记完成" && (!goal.planConfirmed || !goal.todos?.length || goal.todos.some((todo) => todo.status !== "done"))) {
-        ctx.ui.notify("请先确认计划并完成所有 TODO，再标记目标完成。", "warning");
+      if (action === "Mark complete" && (!goal.planConfirmed || !goal.todos?.length || goal.todos.some((todo) => todo.status !== "done"))) {
+        ctx.ui.notify("Confirm the plan and finish every TODO before marking the goal done.", "warning");
         return "done";
       }
-      goal.status = action === "标记完成" ? "done" : goal.planConfirmed ? "pending" : "clarifying";
+      goal.status = action === "Mark complete" ? "done" : goal.planConfirmed ? "pending" : "clarifying";
       save(ctx);
     }
     return "done";
@@ -1138,19 +1138,19 @@ export default function goalExtension(pi: ExtensionAPI) {
 
   /** New goal from scratch, a snippet or an imported template. Returns true when an AI turn started. */
   async function newGoalMenu(ctx: ExtensionCommandContext, isCurrent: () => boolean): Promise<boolean> {
-    const choice = await ctx.ui.select("新增目标", ["空白目标", "从 Snippet 创建", "导入 Goal 模板", "返回"]);
-    if (!isCurrent() || !choice || choice === "返回") return false;
-    if (choice === "从 Snippet 创建") {
+    const choice = await ctx.ui.select("New goal", ["Blank goal", "From a snippet", "Import a goal template", "Back"]);
+    if (!isCurrent() || !choice || choice === "Back") return false;
+    if (choice === "From a snippet") {
       let started = false;
       await sharing(async () => { started = await pickSnippet(ctx); }, ctx);
       return started;
     }
-    if (choice === "导入 Goal 模板") {
-      const path = await ctx.ui.editor("导入 .goal.sexp 文件路径（相对 workspace 或绝对路径）");
+    if (choice === "Import a goal template") {
+      const path = await ctx.ui.editor("Path of the .goal.sexp file to import (relative to the workspace, or absolute)");
       if (isCurrent() && path?.trim()) await sharing(() => importTemplate(path.trim(), ctx), ctx);
       return false;
     }
-    const text = await ctx.ui.editor("新增目标（接下来由 AI 提问澄清并确认 TODO）");
+    const text = await ctx.ui.editor("New goal (the AI clarifies it and its TODOs are confirmed next)");
     if (!isCurrent() || !text?.trim()) return false;
     const goal = add(text, ctx);
     return !!goal && clarify(goal, ctx);
@@ -1160,14 +1160,14 @@ export default function goalExtension(pi: ExtensionAPI) {
   async function shortcut(goal: Goal, key: string, ctx: ExtensionCommandContext, isCurrent: () => boolean): Promise<"exit" | "back" | "done"> {
     const active = goal.status === "running" || activeId === goal.id;
     if (key === "r" && active) {
-      ctx.ui.notify(`目标 #${goal.id} 正在执行；按 p 暂停。`, "info");
+      ctx.ui.notify(`Goal #${goal.id} is running; press p to pause.`, "info");
       return "done";
     }
     if (key === "p" && !active && (goal.status === "done" || goal.status === "paused")) {
-      ctx.ui.notify(`目标 #${goal.id} 未在执行，无需暂停。`, "info");
+      ctx.ui.notify(`Goal #${goal.id} is not running; nothing to pause.`, "info");
       return "done";
     }
-    const action = { r: goal.planConfirmed ? "执行 / 继续" : "继续澄清", p: "暂停", t: "展开 TODO", e: "修改", c: "取消目标", d: "删除" }[key];
+    const action = { r: goal.planConfirmed ? "Run / continue" : "Keep clarifying", p: "Pause", t: "Expand TODOs", e: "Edit", c: "Cancel goal", d: "Delete" }[key];
     return action ? runAction(goal, action, ctx, isCurrent) : "done";
   }
 
@@ -1183,11 +1183,11 @@ export default function goalExtension(pi: ExtensionAPI) {
       }
       const goal = result.goal;
       if (!goal) {
-        ctx.ui.notify("当前范围没有目标；按 n 新增或 Tab 切换范围。", "info");
+        ctx.ui.notify("No goals in this scope; press n to add one or Tab to switch scope.", "info");
         continue;
       }
       // A goal of another project joins this session so acting on it writes back to its own folder.
-      if (!state.goals.includes(goal)) ctx.ui.notify(`目标 ${workspaceName(goal.workspace ?? "")}#${goal.id} 属于 ${goal.workspace}，已接入本会话。`, "info");
+      if (!state.goals.includes(goal)) ctx.ui.notify(`Goal ${workspaceName(goal.workspace ?? "")}#${goal.id} belongs to ${goal.workspace} and was brought into this session.`, "info");
       adopt(goal);
       const outcome = result.type === "open" ? await goalMenu(goal, ctx, isCurrent) : await shortcut(goal, result.key, ctx, isCurrent);
       if (outcome === "exit") return;
@@ -1197,7 +1197,7 @@ export default function goalExtension(pi: ExtensionAPI) {
   /** The /goal panel. With initial, it opens that goal's action menu directly and closes when the user leaves it. */
   async function panel(ctx: ExtensionCommandContext, initial?: Goal) {
     if (!ctx.hasUI) {
-      ctx.ui.notify(initial ? goalDetails(initial) : sections(ctx).map((section) => `${section.title} (${section.goals.length})\n${section.goals.map((goal) => [`${goalListLabel(goal)}${goal.workspace && resolve(goal.workspace) !== resolve(ctx.cwd) ? ` · ${workspaceName(goal.workspace)}` : ""}`, ...(goal.todos ?? []).flatMap((todo) => todoListLines(todo, plain, "  "))].join("\n")).join("\n") || "暂无目标"}`).join("\n\n"), "info");
+      ctx.ui.notify(initial ? goalDetails(initial) : sections(ctx).map((section) => `${section.title} (${section.goals.length})\n${section.goals.map((goal) => [`${goalListLabel(goal)}${goal.workspace && resolve(goal.workspace) !== resolve(ctx.cwd) ? ` · ${workspaceName(goal.workspace)}` : ""}`, ...(goal.todos ?? []).flatMap((todo) => todoListLines(todo, plain, "  "))].join("\n")).join("\n") || "No goals"}`).join("\n\n"), "info");
       return;
     }
     if (panelOpen) return;
@@ -1218,12 +1218,12 @@ export default function goalExtension(pi: ExtensionAPI) {
         const groups = sections(ctx);
         const group = groups[scope]!;
         const choices = group.goals.map((goal) => `${goalListLabel(goal)}${goal.workspace && resolve(goal.workspace) !== resolve(ctx.cwd) ? ` · ${workspaceName(goal.workspace)}` : ""}${scope === 2 ? ` · ${goal.workspace}` : ""}`);
-        const switches = groups.map((other, index) => ({ index, label: `切换到：${other.title} (${other.goals.length})` })).filter((item) => item.index !== scope);
-        const selected = await ctx.ui.select(`Goals · ${group.title} · ${group.goals.length} 个目标`, ["＋ 新增目标", ...choices, ...switches.map((item) => item.label), "关闭"]);
-        if (!isCurrent() || !selected || selected === "关闭") return;
+        const switches = groups.map((other, index) => ({ index, label: `Switch to: ${other.title} (${other.goals.length})` })).filter((item) => item.index !== scope);
+        const selected = await ctx.ui.select(`Goals · ${group.title} · ${group.goals.length} goals`, ["+ New goal", ...choices, ...switches.map((item) => item.label), "Close"]);
+        if (!isCurrent() || !selected || selected === "Close") return;
         const target = switches.find((item) => item.label === selected);
         if (target) { scope = target.index; continue; }
-        if (selected === "＋ 新增目标") {
+        if (selected === "+ New goal") {
           if (await newGoalMenu(ctx, isCurrent)) return;
           continue;
         }
@@ -1238,18 +1238,18 @@ export default function goalExtension(pi: ExtensionAPI) {
   }
 
   const USAGE = [
-    "/goal                          打开目标面板（默认当前 Session；TUI 中 Tab 切换 Workspace / 所有 Goal）",
-    "/goal <任务>                   新增目标并交互式澄清 TODO",
-    "/goal #<编号>                  直接打开当前 workspace 的某个目标",
-    "/goal status [#编号]           查看目标状态（默认：执行中目标或当前 Session 未完成目标）",
-    "/goal run #<编号>              执行 / 继续目标（计划未确认时继续澄清），不打开面板",
-    "/goal pause #<编号>            暂停目标，不打开面板",
-    "/goal @                        选择 Snippet 创建目标",
-    "/goal @<snippet> [补充信息]    用 Snippet 创建目标",
-    "/goal import <文件.goal.sexp>  导入模板",
-    "/goal export <编号> [文件.goal.sexp]  导出模板",
-    "/goal export <编号> @<名称>    保存为全局 Snippet",
-    "/goal help                     显示本帮助",
+    "/goal                          open the goal panel (current session by default; Tab switches workspace / all goals in the TUI)",
+    "/goal <task>                   add a goal and clarify its TODOs interactively",
+    "/goal #<id>                    open a goal of the current workspace directly",
+    "/goal status [#id]             show goal status (default: the running goal, or this session's unfinished ones)",
+    "/goal run #<id>                run / continue a goal (keeps clarifying if the plan is unconfirmed), without the panel",
+    "/goal pause #<id>              pause a goal, without the panel",
+    "/goal @                        pick a snippet to create a goal",
+    "/goal @<snippet> [details]     create a goal from a snippet",
+    "/goal import <file.goal.sexp>  import a template",
+    "/goal export <id> [file.goal.sexp]  export a template",
+    "/goal export <id> @<name>      save as a global snippet",
+    "/goal help                     show this help",
   ].join("\n");
 
   /** Last path segment, the name a goal of another project is addressed by: `/goal run playground#1`. */
@@ -1279,7 +1279,7 @@ export default function goalExtension(pi: ExtensionAPI) {
           } catch { /* unreadable projects are reported by the panel */ }
         }
       }
-      ctx.ui.notify(matches.length ? `有 ${matches.length} 个目标叫 ${spec}；请先打开面板选择。` : `没有目标 ${spec}。外部目标先在 /goal 面板中打开一次。`, "warning");
+      ctx.ui.notify(matches.length ? `${matches.length} goals match ${spec}; open the panel and pick one.` : `No goal ${spec}. A goal from another workspace must be opened once in the /goal panel first.`, "warning");
       return undefined;
     }
     const own = state.goals.filter((item) => item.id === Number(spec) && (!item.workspace || resolve(item.workspace) === resolve(ctx.cwd)));
@@ -1287,10 +1287,10 @@ export default function goalExtension(pi: ExtensionAPI) {
     const foreign = state.goals.filter((item) => item.id === Number(spec));
     if (foreign.length === 1) return foreign[0];
     if (foreign.length > 1) {
-      ctx.ui.notify(`#${spec} 有多个目标：${foreign.map((item) => `${workspaceName(item.workspace ?? "")}#${String(item.id)}`).join("、")}。`, "warning");
+      ctx.ui.notify(`#${spec} matches several goals: ${foreign.map((item) => `${workspaceName(item.workspace ?? "")}#${String(item.id)}`).join(", ")}.`, "warning");
       return undefined;
     }
-    ctx.ui.notify(`当前 workspace 没有目标 #${spec}。用 /goal 查看列表。`, "warning");
+    ctx.ui.notify(`No goal #${spec} in this workspace. Use /goal to see the list.`, "warning");
     return undefined;
   }
 
@@ -1310,17 +1310,17 @@ export default function goalExtension(pi: ExtensionAPI) {
   function directAction(goal: Goal, action: "run" | "pause", ctx: ExtensionContext) {
     const active = goal.status === "running" || activeId === goal.id;
     if (action === "run") {
-      if (active) { ctx.ui.notify(`目标 #${goal.id} 正在执行；可用 /goal pause #${goal.id} 暂停。`, "info"); return; }
+      if (active) { ctx.ui.notify(`Goal #${goal.id} is running; /goal pause ${goal.id} stops it.`, "info"); return; }
       const clarifying = !goal.planConfirmed || !goal.todos?.length;
-      if (start(goal, ctx)) ctx.ui.notify(clarifying ? `目标 #${goal.id} 开始澄清。` : `目标 #${goal.id} 开始执行。`, "info");
+      if (start(goal, ctx)) ctx.ui.notify(clarifying ? `Clarifying goal #${goal.id}.` : `Goal #${goal.id} started.`, "info");
       return;
     }
     if (!active && (goal.status === "done" || goal.status === "paused" || goal.status === "cancelled")) {
-      ctx.ui.notify(`目标 #${goal.id} 未在执行，无需暂停。`, "info");
+      ctx.ui.notify(`Goal #${goal.id} is not running; nothing to pause.`, "info");
       return;
     }
     pause(goal, ctx);
-    ctx.ui.notify(`目标 #${goal.id} 已暂停。`, "info");
+    ctx.ui.notify(`Goal #${goal.id} paused.`, "info");
   }
 
   function statusCommand(id: string | undefined, ctx: ExtensionContext) {
@@ -1338,12 +1338,12 @@ export default function goalExtension(pi: ExtensionAPI) {
       if (!name) {
         if (ctx.hasUI) { await pickSnippet(ctx); return; }
         const snippets = loadSnippets(ctx);
-        ctx.ui.notify(snippets.length ? snippets.map(snippetLabel).join("\n") : "暂无 Snippet。", "info");
+        ctx.ui.notify(snippets.length ? snippets.map(snippetLabel).join("\n") : "No snippets yet.", "info");
         return;
       }
       validateSnippetName(name);
       const snippet = loadSnippets(ctx).find((item) => item.name === name);
-      if (!snippet) throw new Error(`未找到 Snippet：${name}`);
+      if (!snippet) throw new Error(`No such snippet: ${name}`);
       await useSnippet(snippet, context, ctx);
     }, ctx);
   }
@@ -1380,7 +1380,7 @@ export default function goalExtension(pi: ExtensionAPI) {
     }
     if (/^\d+$/.test(text)) {
       // A bare number is ambiguous (task text vs. goal ID); require the explicit #<id> form.
-      ctx.ui.notify(`打开目标请用 /goal #${text}；如需新建目标，请写明任务内容。`, "warning");
+      ctx.ui.notify(`Use /goal #${text} to open a goal; to create one, say what the task is.`, "warning");
       return;
     }
     if ((match = /^@(\S*)(?:\s+([\s\S]+))?$/.exec(text))) return snippetCommand(match[1]!, match[2] ?? "", ctx);
@@ -1391,11 +1391,11 @@ export default function goalExtension(pi: ExtensionAPI) {
       return;
     }
     const goal = add(text, ctx);
-    if (goal && !clarify(goal, ctx)) ctx.ui.notify(`目标 #${goal.id} 已保存为待澄清，可在 /goal 面板继续。`, "info");
+    if (goal && !clarify(goal, ctx)) ctx.ui.notify(`Goal #${goal.id} is saved as clarifying; continue from the /goal panel.`, "info");
   }
 
   pi.registerCommand("goal", {
-    description: "目标统一入口：/goal [任务 | #编号 | status | @snippet | import | export | help]",
+    description: "Single entry point for goals: /goal [task | #id | status | @snippet | import | export | help]",
     getArgumentCompletions: (prefix) => {
       const trimmed = prefix.trimStart();
       if (trimmed.startsWith("@")) {
@@ -1405,16 +1405,16 @@ export default function goalExtension(pi: ExtensionAPI) {
         } catch { return null; }
       }
       const items = [
-        { value: "status", label: "status [#编号]", description: "查看目标状态与 TODO 进度" },
+        { value: "status", label: "status [#id]", description: "Show goal status and TODO progress" },
         ...(trimmed.startsWith("status ") ? state.goals : []).map((goal) => ({ value: `status #${goal.id}`, label: `status #${goal.id}`, description: goal.text.split("\n")[0] })),
-        { value: "run #", label: "run #<编号>", description: "执行 / 继续目标" },
+        { value: "run #", label: "run #<id>", description: "Run / continue the goal" },
         ...(trimmed.startsWith("run ") ? state.goals : []).map((goal) => ({ value: `run #${goal.id}`, label: `run #${goal.id}`, description: goal.text.split("\n")[0] })),
-        { value: "pause #", label: "pause #<编号>", description: "暂停目标" },
+        { value: "pause #", label: "pause #<id>", description: "Pause the goal" },
         ...(trimmed.startsWith("pause ") ? state.goals : []).map((goal) => ({ value: `pause #${goal.id}`, label: `pause #${goal.id}`, description: goal.text.split("\n")[0] })),
-        { value: "@", label: "@<snippet>", description: "用 Snippet 创建目标" },
-        { value: "import ", label: "import <文件.goal.sexp>", description: "导入模板" },
-        { value: "export ", label: "export <编号> [文件 | @名称]", description: "导出模板或保存为 Snippet" },
-        { value: "help", label: "help", description: "显示用法" },
+        { value: "@", label: "@<snippet>", description: "Create a goal from a snippet" },
+        { value: "import ", label: "import <file.goal.sexp>", description: "Import a template" },
+        { value: "export ", label: "export <id> [file | @name]", description: "Export a template, or save it as a snippet" },
+        { value: "help", label: "help", description: "Show usage" },
         ...state.goals.map((goal) => ({ value: `#${goal.id}`, label: `#${goal.id}`, description: goal.text.split("\n")[0] })),
       ];
       const matches = items.filter((item) => item.value.startsWith(trimmed));
@@ -1425,32 +1425,32 @@ export default function goalExtension(pi: ExtensionAPI) {
 
   // Auxiliary aliases for discoverability; all behavior is reachable through /goal.
   pi.registerCommand("goal-snippet", {
-    description: "等同 /goal @<snippet> [补充信息]",
+    description: "Same as /goal @<snippet> [details]",
     handler: (args, ctx) => goalCommand(`@${args.trim()}`, ctx),
   });
   pi.registerCommand("goal-snippet-save", {
-    description: "等同 /goal export <编号> @<名称>",
+    description: "Same as /goal export <id> @<name>",
     handler: async (args, ctx) => {
       const match = /^#?(\d+)\s+@?(\S+)$/.exec(args.trim());
-      if (!match) { ctx.ui.notify("用法：/goal export <编号> @<名称>", "warning"); return; }
+      if (!match) { ctx.ui.notify("Usage: /goal export <id> @<name>", "warning"); return; }
       await goalCommand(`export ${match[1]} @${match[2]}`, ctx);
     },
   });
   pi.registerCommand("goal-import", {
-    description: "等同 /goal import <文件.goal.sexp>",
+    description: "Same as /goal import <file.goal.sexp>",
     handler: async (args, ctx) => {
       if (storageError) { ctx.ui.notify(storageError, "error"); return; }
-      if (!args.trim()) { ctx.ui.notify("用法：/goal import <文件.goal.sexp>", "warning"); return; }
+      if (!args.trim()) { ctx.ui.notify("Usage: /goal import <file.goal.sexp>", "warning"); return; }
       await sharing(() => importTemplate(args.trim(), ctx), ctx);
     },
   });
   pi.registerCommand("goal-export", {
-    description: "等同 /goal export <编号> [文件.goal.sexp | @名称]",
+    description: "Same as /goal export <id> [file.goal.sexp | @name]",
     handler: async (args, ctx) => {
       if (storageError) { ctx.ui.notify(storageError, "error"); return; }
       const match = /^#?(\d+)(?:\s+([\s\S]+))?$/.exec(args.trim());
       const goal = match ? findGoal(match[1]!, ctx) : undefined;
-      if (!match) ctx.ui.notify("用法：/goal export <编号> [文件.goal.sexp | @名称]", "warning");
+      if (!match) ctx.ui.notify("Usage: /goal export <id> [file.goal.sexp | @name]", "warning");
       if (goal) await exportCommand(goal, match![2]?.trim(), ctx);
     },
   });

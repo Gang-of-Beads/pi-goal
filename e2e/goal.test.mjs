@@ -136,19 +136,19 @@ async function seed(agent, workspace, sessionId, uuid = "01900000-0000-7000-8000
   await writeFile(join(directory, "workspace.json"), `${JSON.stringify({ workspace })}\n`);
   const now = new Date().toISOString();
   const goal = {
-    id: 1, uuid, workspace, sessionId, text: "真实 RPC 面板测试目标", status: "pending",
-    createdAt: now, updatedAt: now, answers: [{ question: "验收标准？", answer: "人工核验" }],
-    planConfirmed: true, todos: [{ id: 1, text: "核验结果", status: "pending" }], history: [],
+    id: 1, uuid, workspace, sessionId, text: "Real RPC panel test goal", status: "pending",
+    createdAt: now, updatedAt: now, answers: [{ question: "Acceptance criteria?", answer: "manual verification" }],
+    planConfirmed: true, todos: [{ id: 1, text: "verification result", status: "pending" }], history: [],
   };
   const path = join(directory, `${uuid}.json`);
   await writeFile(path, `${JSON.stringify(goal, null, 2)}\n`);
   return path;
 }
 
-async function openGoal(rpc, scope = "当前 Workspace") {
+async function openGoal(rpc, scope = "This workspace") {
   const pending = rpc.command("prompt", { message: "/goal" });
   // RPC fallback opens on the current session; other scopes are list items.
-  if (scope !== "当前 Session") await rpc.select(`切换到：${scope}`);
+  if (scope !== "This session") await rpc.select(`Switch to: ${scope}`);
   await rpc.select("#1 ");
   return { pending };
 }
@@ -160,45 +160,45 @@ test("real Pi RPC: TODO completion, timestamp, cancellation, restart and deletio
   await rpc.command("new_session");
 
   let { pending } = await openGoal(rpc);
-  await rpc.select("展开 TODO");
+  await rpc.select("Expand TODOs");
   await rpc.select("TODO #1 ");
-  await rpc.select("标记 TODO 完成");
+  await rpc.select("Mark TODO done");
   const editor = await rpc.dialog("editor");
-  rpc.respond(editor, { value: "实际 RPC 人工验证通过" });
-  const todoList = await rpc.select("返回目标列表");
-  assert.ok(todoList.options.some((option) => option.startsWith("✓ TODO #1 ") && option.includes("完成于") && option.includes("说明：实际 RPC 人工验证通过")));
+  rpc.respond(editor, { value: "real RPC manual verification passed" });
+  const todoList = await rpc.select("Back to the goal list");
+  assert.ok(todoList.options.some((option) => option.startsWith("✓ TODO #1 ") && option.includes("done") && option.includes("Notes: real RPC manual verification passed")));
   // Dialog-only clients must not receive terminal escape codes.
   assert.ok(!JSON.stringify(rpc.records).includes("\\u001b"));
-  await rpc.select("关闭");
+  await rpc.select("Close");
   await pending;
   const completed = JSON.parse(await readFile(path, "utf8"));
   assert.equal(completed.todos[0].status, "done");
   // Completing the last TODO completes the goal.
   assert.equal(completed.status, "done");
   assert.ok(Number.isFinite(Date.parse(completed.todos[0].completedAt)));
-  assert.equal(completed.todos[0].evidence, "实际 RPC 人工验证通过");
+  assert.equal(completed.todos[0].evidence, "real RPC manual verification passed");
   assert.deepEqual(JSON.parse(await readFile(join(dirname(path), "workspace.json"), "utf8")), { workspace: fixtureData.workspace });
   await assert.rejects(readdir(join(fixtureData.workspace, ".pi")), { code: "ENOENT" });
   assert.ok(completed.history.length > 0);
 
   ({ pending } = await openGoal(rpc));
   const doneMenu = await rpc.dialog("select");
-  assert.deepEqual(doneMenu.options.slice(0, 3), ["重新打开", "执行 / 继续", "展开 TODO"]);
-  rpc.respond(doneMenu, { value: "取消目标" });
-  const cancellation = await rpc.select("取消目标，保留已有操作");
-  assert.ok(cancellation.options.includes("取消目标，回滚所有操作"));
-  await rpc.select("关闭");
+  assert.deepEqual(doneMenu.options.slice(0, 3), ["Reopen", "Run / continue", "Expand TODOs"]);
+  rpc.respond(doneMenu, { value: "Cancel goal" });
+  const cancellation = await rpc.select("Cancel goal, keep what was done");
+  assert.ok(cancellation.options.includes("Cancel goal and roll back"));
+  await rpc.select("Close");
   await pending;
   assert.equal(JSON.parse(await readFile(path, "utf8")).status, "cancelled");
 
   await rpc.close();
   const restarted = (await fixtureData.start()).rpc;
   ({ pending } = await openGoal(restarted));
-  const actions = await restarted.select("删除");
+  const actions = await restarted.select("Delete");
   assert.match(actions.title, /^✗ #1 /);
   const confirm = await restarted.dialog("confirm");
   restarted.respond(confirm, { confirmed: true });
-  await restarted.select("关闭");
+  await restarted.select("Close");
   await pending;
   assert.deepEqual((await goalFiles(goalsDir(fixtureData.agent, fixtureData.workspace))), []);
 });
@@ -208,14 +208,14 @@ test("real Pi RPC: S-expression sharing round-trips definitions without executio
   const { rpc, state } = await data.start();
   const originalPath = await seed(data.agent, data.workspace, state.sessionId);
   const original = JSON.parse(await readFile(originalPath, "utf8"));
-  original.text = '目标 "引号" (括号)\n第二行 \\ 路径';
+  original.text = 'objective "quote" (parentheses)\nsecond line \\ path';
   original.status = "done";
-  original.constraints = ["不改生产配置"];
+  original.constraints = ["leave production config alone"];
   original.acceptance = ["HTTP 200"];
-  original.todos[0] = { ...original.todos[0], text: '检查 "状态"\n下一步', status: "done", completedAt: new Date().toISOString(), evidence: "SECRET-EVIDENCE" };
-  original.answers = [{ question: "秘密问题", answer: "SECRET-ANSWER" }];
+  original.todos[0] = { ...original.todos[0], text: 'check "status"\nnext step', status: "done", completedAt: new Date().toISOString(), evidence: "SECRET-EVIDENCE" };
+  original.answers = [{ question: "secret question", answer: "SECRET-ANSWER" }];
   // Approved in this workspace; exporting keeps the list but never the approval itself.
-  original.approvals = [{ action: "发布到 npm", command: 'gh release create v1.0.0 --notes "x"' }];
+  original.approvals = [{ action: "publish to npm", command: 'gh release create v1.0.0 --notes "x"' }];
   original.approvalsConfirmed = true;
   await writeFile(originalPath, JSON.stringify(original));
   await rpc.command("new_session");
@@ -227,7 +227,7 @@ test("real Pi RPC: S-expression sharing round-trips definitions without executio
   assert.ok(!review.prefill.includes("SECRET"));
   assert.ok(!review.prefill.includes(original.uuid));
   assert.ok(!review.prefill.includes(data.workspace));
-  assert.ok(review.prefill.includes('(approval "发布到 npm" (command "gh release create v1.0.0 --notes \\"x\\""))'));
+  assert.ok(review.prefill.includes('(approval "publish to npm" (command "gh release create v1.0.0 --notes \\"x\\""))'));
   assert.ok(!review.prefill.includes("approvalsConfirmed"));
   rpc.respond(review, { value: review.prefill });
   await pending;
@@ -236,7 +236,7 @@ test("real Pi RPC: S-expression sharing round-trips definitions without executio
 
   pending = rpc.command("prompt", { message: `/goal import ${exportPath}` });
   const confirmation = await rpc.dialog("confirm");
-  assert.match(confirmation.message, /不执行表达式/);
+  assert.match(confirmation.message, /no expressions run/);
   rpc.respond(confirmation, { confirmed: true });
   await pending;
   const files = (await goalFiles(goalsDir(data.agent, data.workspace)));
@@ -298,11 +298,11 @@ test("real Pi RPC: design objective, all CHECK dimensions and bounded review sur
   await rpc.close();
   const restarted = (await data.start()).rpc;
   ({ pending } = await openGoal(restarted));
-  await restarted.select("查看目标定义");
-  const definition = await restarted.select("返回列表");
+  await restarted.select("View the goal definition");
+  const definition = await restarted.select("Back to the list");
   assert.match(definition.title, /micro_interaction/);
   assert.match(definition.title, /self_review/);
-  await restarted.select("关闭");
+  await restarted.select("Close");
   await pending;
   const exportedPath = join(data.workspace, "design.goal.sexp");
   pending = restarted.command("prompt", { message: `/goal export 1 ${exportedPath}` });
@@ -324,16 +324,16 @@ test("real Pi RPC: snippets are reusable across workspaces, user snippets shadow
   // Built-in snippet through the picker, with project-specific context.
   let pending = rpc.command("prompt", { message: "/goal @" });
   const list = await rpc.select("site-design");
-  assert.ok(list.options.some((option) => option.startsWith("site-design [\u5185\u7f6e]")));
+  assert.ok(list.options.some((option) => option.startsWith("site-design [built-in]")));
   const context = await rpc.dialog("editor");
-  rpc.respond(context, { value: "\u9996\u9875 https://example.test" });
+  rpc.respond(context, { value: "homepage https://example.test" });
   const confirmation = await rpc.dialog("confirm");
   assert.match(confirmation.message, /micro_interaction/);
   rpc.respond(confirmation, { confirmed: true });
   await pending;
   const goalsDirectory = goalsDir(data.agent, data.workspace);
   let goal = JSON.parse(await readFile(join(goalsDirectory, (await goalFiles(goalsDirectory))[0]), "utf8"));
-  assert.match(goal.text, /^Build page to award-tier visual standard\n\n\u9996\u9875 https:\/\/example.test$/);
+  assert.match(goal.text, /^Build page to award-tier visual standard\n\nhomepage https:\/\/example.test$/);
   assert.equal(goal.checks.length, 8);
   assert.equal(goal.status, "clarifying");
   assert.equal((await rpc.command("get_state")).isStreaming, false);
@@ -341,7 +341,7 @@ test("real Pi RPC: snippets are reusable across workspaces, user snippets shadow
   // Save as a global user snippet (reviewed + edited), refusing duplicates.
   pending = rpc.command("prompt", { message: "/goal export 1 @site-design" });
   const review = await rpc.dialog("editor");
-  rpc.respond(review, { value: review.prefill.replace(/\\n\\n\u9996\u9875 https:\/\/example.test/, "").replace("(max-iterations 3)", "(max-iterations 5)") });
+  rpc.respond(review, { value: review.prefill.replace(/\\n\\nhomepage https:\/\/example.test/, "").replace("(max-iterations 3)", "(max-iterations 5)") });
   await pending;
   const saved = join(data.agent, "pi-goal", "snippets", "site-design.goal.sexp");
   const savedContent = await readFile(saved, "utf8");
@@ -357,7 +357,7 @@ test("real Pi RPC: snippets are reusable across workspaces, user snippets shadow
 
   await rpc.command("prompt", { message: "/goal export 1 @Bad_Name" });
   const invalid = await rpc.wait((record) => record.type === "extension_ui_request" && record.method === "notify" && record.notifyType === "error");
-  assert.match(invalid.message, /Snippet \u540d\u79f0/);
+  assert.match(invalid.message, /Snippet name/);
   await rpc.close();
 
   // Another workspace sharing the same Pi agent directory sees the user snippet, which shadows the built-in.
@@ -366,7 +366,7 @@ test("real Pi RPC: snippets are reusable across workspaces, user snippets shadow
   const otherRpc = new PiRpc(other, data.agent);
   t.after(() => otherRpc.close());
   await otherRpc.command("get_state");
-  pending = otherRpc.command("prompt", { message: "/goal @site-design \u843d\u5730\u9875" });
+  pending = otherRpc.command("prompt", { message: "/goal @site-design landing page" });
   const otherConfirmation = await otherRpc.dialog("confirm");
   assert.match(otherConfirmation.message, /max-iterations 5/);
   otherRpc.respond(otherConfirmation, { confirmed: true });
@@ -378,7 +378,7 @@ test("real Pi RPC: snippets are reusable across workspaces, user snippets shadow
   await assert.rejects(readdir(join(other, ".pi")), { code: "ENOENT" });
   assert.equal(goal.workspace, other);
   assert.equal(goal.reviewLoop.maxIterations, 5);
-  assert.match(goal.text, /\u843d\u5730\u9875$/);
+  assert.match(goal.text, /landing page$/);
 
   await otherRpc.command("prompt", { message: "/goal @missing-snippet" });
   const missing = await otherRpc.wait((record) => record.type === "extension_ui_request" && record.method === "notify" && record.notifyType === "error");
@@ -400,19 +400,19 @@ test("real Pi RPC: /goal is the single entry point; auxiliary commands are alias
 
   await rpc.command("prompt", { message: "/goal help" });
   const help = await notice("info");
-  for (const usage of ["/goal @<snippet>", "/goal import", "/goal export <\u7f16\u53f7> @<\u540d\u79f0>"]) assert.ok(help.message.includes(usage), usage);
-  assert.ok(help.message.includes("/goal #<\u7f16\u53f7>"));
+  for (const usage of ["/goal @<snippet>", "/goal import", "/goal export <id> @<name>"]) assert.ok(help.message.includes(usage), usage);
+  assert.ok(help.message.includes("/goal #<id>"));
 
   // /goal #<id> opens the goal's action menu directly; actions keep it open, leaving closes the panel.
   let pending = rpc.command("prompt", { message: "/goal #1" });
-  const menu = await rpc.select("\u5c55\u5f00 TODO");
+  const menu = await rpc.select("Expand TODOs");
   assert.match(menu.title, /^○ #1 /);
   // Most likely action first: an unfinished plan starts with run / continue.
-  assert.deepEqual(menu.options.slice(0, 3), ["执行 / 继续", "标记完成", "展开 TODO"]);
-  await rpc.select("\u8fd4\u56de\u76ee\u6807\u5217\u8868");
-  await rpc.select("\u53d6\u6d88\u76ee\u6807");
-  await rpc.select("\u53d6\u6d88\u76ee\u6807\uff0c\u4fdd\u7559\u5df2\u6709\u64cd\u4f5c");
-  const updated = await rpc.select("\u8fd4\u56de\u5217\u8868");
+  assert.deepEqual(menu.options.slice(0, 3), ["Run / continue", "Mark complete", "Expand TODOs"]);
+  await rpc.select("Back to the goal list");
+  await rpc.select("Cancel goal");
+  await rpc.select("Cancel goal, keep what was done");
+  const updated = await rpc.select("Back to the list");
   assert.match(updated.title, /^✗ #1 /);
   await pending;
   assert.equal(JSON.parse(await readFile(path, "utf8")).status, "cancelled");
@@ -427,7 +427,7 @@ test("real Pi RPC: /goal is the single entry point; auxiliary commands are alias
 
   // Text that only resembles a subcommand creates an ordinary goal (no model: saved as draft).
   await rpc.command("prompt", { message: "/goal import the customer data" });
-  assert.match((await notice("warning")).message, /\u5f85\u6f84\u6e05/);
+  assert.match((await notice("warning")).message, /clarifying/);
   const goals = await Promise.all((await goalFiles(goalsDir(data.agent, data.workspace))).map(async (file) => JSON.parse(await readFile(join(goalsDir(data.agent, data.workspace), file), "utf8"))));
   const created = goals.find((goal) => goal.id === 2);
   assert.equal(created.text, "import the customer data");
@@ -435,7 +435,7 @@ test("real Pi RPC: /goal is the single entry point; auxiliary commands are alias
 
   // Invalid snippet names are rejected instead of becoming tasks.
   await rpc.command("prompt", { message: "/goal @Bad_Name" });
-  assert.match((await notice("error")).message, /Snippet \u540d\u79f0/);
+  assert.match((await notice("error")).message, /Snippet name/);
 
   // Auxiliary aliases route to the same behavior.
   const aliasPath = join(data.workspace, "alias.goal.sexp");
@@ -485,7 +485,7 @@ test("real Pi RPC: invalid or cancelled template imports do not create goals", {
     await writeFile(path, content);
     await rpc.command("prompt", { message: `/goal import ${path}` });
     const error = await rpc.wait((record) => record.type === "extension_ui_request" && record.method === "notify" && record.notifyType === "error");
-    assert.match(error.message, /模板操作失败/);
+    assert.match(error.message, /template action failed/);
     if (content.includes("bad trigger")) assert.match(error.message, /review-loop trigger must be "on_completion" \(got "on_gap"\)/);
     if (content.includes("unquoted trigger")) assert.match(error.message, /Every value is a quoted string/);
   }
@@ -510,24 +510,24 @@ test("real Pi RPC: Session / Workspace / all scopes include foreign workspace re
   await writeFile(join(legacy, "01900000-0000-7000-8000-000000000003.json"), JSON.stringify({ id: 7, uuid: "01900000-0000-7000-8000-000000000003", text: "legacy", status: "pending" }));
   await rpc.command("new_session");
   const pending = rpc.command("prompt", { message: "/goal" });
-  const session = await rpc.select("切换到：所有 Goal");
-  assert.match(session.title, /当前 Session · 0 个目标/);
-  assert.deepEqual(session.options, ["＋ 新增目标", "切换到：当前 Workspace (1)", "切换到：所有 Goal (2)", "关闭"]);
+  const session = await rpc.select("Switch to: All goals");
+  assert.match(session.title, /This session · 0 goals/);
+  assert.deepEqual(session.options, ["+ New goal", "Switch to: This workspace (1)", "Switch to: All goals (2)", "Close"]);
   const list = await rpc.dialog("select");
-  assert.ok(list.options.includes("切换到：当前 Session (0)"));
+  assert.ok(list.options.includes("Switch to: This session (0)"));
   const foreign = list.options.find((option) => option.includes(foreignWorkspace));
   assert.ok(foreign);
   rpc.respond(list, { value: foreign });
   // A goal of another project is adopted: it opens its action menu and is written back to its
   // own workspace instead of being a read-only detail view.
-  const menu = await rpc.select("返回列表");
-  assert.ok(menu.options.includes("执行 / 继续"));
+  const menu = await rpc.select("Back to the list");
+  assert.ok(menu.options.includes("Run / continue"));
   assert.match(menu.title, /#1/);
   // Snippet and import live in the "new goal" submenu.
-  await rpc.select("＋ 新增目标");
-  const create = await rpc.select("返回");
-  assert.deepEqual(create.options, ["空白目标", "从 Snippet 创建", "导入 Goal 模板", "返回"]);
-  await rpc.select("关闭");
+  await rpc.select("+ New goal");
+  const create = await rpc.select("Back");
+  assert.deepEqual(create.options, ["Blank goal", "From a snippet", "Import a goal template", "Back"]);
+  await rpc.select("Close");
   await pending;
 });
 
@@ -539,13 +539,13 @@ test("real Pi RPC: a goal of another project keeps its own file and id when acte
   const foreign = await seed(data.agent, foreignWorkspace, "other-session", "01900000-0000-7000-8000-00000000000f");
   await rpc.command("new_session");
   const pending = rpc.command("prompt", { message: "/goal" });
-  await rpc.select("切换到：所有 Goal");
+  await rpc.select("Switch to: All goals");
   const list = await rpc.dialog("select");
   const entry = list.options.find((option) => option.includes(foreignWorkspace));
   assert.ok(entry, "the foreign goal is listed with its project");
   rpc.respond(list, { value: entry });
-  await rpc.select("暂停");
-  await rpc.select("关闭");
+  await rpc.select("Pause");
+  await rpc.select("Close");
   await pending;
 
   // The foreign file changed; the session's own workspace gained no copy of it.
@@ -564,16 +564,16 @@ test("real Pi RPC: a bare id resolves to this workspace, a qualified one to the 
   const foreignWorkspace = join(dirname(data.workspace), "other-project");
   const foreign = await seed(data.agent, foreignWorkspace, "other-session", "01900000-0000-7000-8000-00000000000e");
   const foreignGoal = JSON.parse(await readFile(foreign, "utf8"));
-  await writeFile(foreign, `${JSON.stringify({ ...foreignGoal, text: "另一个项目的目标" }, null, 2)}\n`);
+  await writeFile(foreign, `${JSON.stringify({ ...foreignGoal, text: "goal of another project" }, null, 2)}\n`);
   await rpc.command("new_session");
   const notice = (type) => rpc.wait((record) => record.type === "extension_ui_request" && record.method === "notify" && record.notifyType === type);
 
   // A bare #1 is this project's, even though another project also has one.
   await rpc.command("prompt", { message: "/goal status #1" });
-  assert.match((await notice("info")).message, /真实 RPC 面板测试目标/);
+  assert.match((await notice("info")).message, /Real RPC panel test goal/);
   // The other project's #1 is reachable by folder, without opening the panel first.
   await rpc.command("prompt", { message: "/goal status other-project#1" });
-  assert.match((await notice("info")).message, /另一个项目的目标/);
+  assert.match((await notice("info")).message, /goal of another project/);
   // Reading never rewrites either file.
   assert.equal(JSON.parse(await readFile(own, "utf8")).status, "pending");
   assert.equal(JSON.parse(await readFile(foreign, "utf8")).status, "pending");
@@ -590,9 +590,9 @@ test("real Pi RPC: /goal status shows TODO icons, notes and elapsed time; interr
     status: "running", elapsedMs: 10 * 60_000,
     runStartedAt: new Date(now - 60 * 60_000).toISOString(), updatedAt: new Date(now - 57 * 60_000).toISOString(),
     todos: [
-      { id: 1, text: "核验结果", status: "done", completedAt: new Date(now).toISOString(), evidence: "RPC 已核验" },
-      { id: 2, text: "等待权限", status: "blocked", evidence: "缺少访问权限" },
-      { id: 3, text: "收尾", status: "pending" },
+      { id: 1, text: "verification result", status: "done", completedAt: new Date(now).toISOString(), evidence: "verified over RPC" },
+      { id: 2, text: "waiting for permission", status: "blocked", evidence: "missing access" },
+      { id: 3, text: "wrap up", status: "pending" },
     ],
   });
   await writeFile(path, `${JSON.stringify(goal)}\n`);
@@ -601,23 +601,23 @@ test("real Pi RPC: /goal status shows TODO icons, notes and elapsed time; interr
   const notice = () => rpc.wait((record) => record.type === "extension_ui_request" && record.method === "notify" && record.notifyType === "info");
   await rpc.command("prompt", { message: "/goal status #1" });
   const details = (await notice()).message;
-  assert.match(details, /^‖ 已暂停 · #1 真实 RPC 面板测试目标/);
+  assert.match(details, /^‖ paused · #1 Real RPC panel test goal/);
   assert.doesNotMatch(details, /\u001b/);
-  assert.match(details, /TODO 1\/3 · 累计执行 13 分钟 · 下一项：TODO #2/);
-  assert.match(details, /\n {2}✓ TODO #1 核验结果\n {6}完成于 .+ · 说明：RPC 已核验/);
-  assert.match(details, /\n {2}✗ TODO #2 等待权限\n {6}阻塞说明：缺少访问权限/);
-  assert.match(details, /\n {2}○ TODO #3 收尾/);
+  assert.match(details, /TODO 1\/3 · 13 min total · next: TODO #2/);
+  assert.match(details, /\n {2}✓ TODO #1 verification result\n {6}done .+ · Notes: verified over RPC/);
+  assert.match(details, /\n {2}✗ TODO #2 waiting for permission\n {6}Blocked because: missing access/);
+  assert.match(details, /\n {2}○ TODO #3 wrap up/);
   const saved = JSON.parse(await readFile(path, "utf8"));
   assert.equal(saved.elapsedMs, 13 * 60_000);
   assert.equal(saved.runStartedAt, undefined);
 
   // Nothing is running and this new session owns no goals.
   await rpc.command("prompt", { message: "/goal status" });
-  assert.match((await notice()).message, /当前 Session 没有未完成的目标/);
+  assert.match((await notice()).message, /No unfinished goals in this session/);
   // "status" is a subcommand, not a new goal.
   assert.equal((await goalFiles(goalsDir(data.agent, data.workspace))).length, 1);
   const widget = rpc.records.filter((record) => record.method === "setWidget").at(-1);
-  assert.match(widget.widgetLines[0], /Goals · 1 个目标/);
+  assert.match(widget.widgetLines[0], /Goals · 1 goals/);
 });
 
 test("real Pi RPC: another live session's running goal stays running and unwritten", { timeout: 60000 }, async (t) => {
@@ -632,8 +632,8 @@ test("real Pi RPC: another live session's running goal stays running and unwritt
   Object.assign(running, {
     status: "running", ownerPid: owner.pid, runStartedAt: new Date(now - 60 * 60_000).toISOString(),
     updatedAt: new Date(now - 55 * 60_000).toISOString(),
-    todos: [{ id: 1, text: "核验结果", status: "running" }],
-    history: Array.from({ length: 60 }, (_, index) => ({ at: new Date(now - index * 1000).toISOString(), status: "pending", text: "旧记录", todos: [] })),
+    todos: [{ id: 1, text: "verification result", status: "running" }],
+    history: Array.from({ length: 60 }, (_, index) => ({ at: new Date(now - index * 1000).toISOString(), status: "pending", text: "old record", todos: [] })),
   });
   await writeFile(path, `${JSON.stringify(running)}\n`);
   const snapshot = await readFile(path, "utf8");
@@ -642,7 +642,7 @@ test("real Pi RPC: another live session's running goal stays running and unwritt
   // A second session leaves the live run alone: no pause, no elapsed truncation, no write at all.
   const notice = () => rpc.wait((record) => record.type === "extension_ui_request" && record.method === "notify" && record.notifyType === "info");
   await rpc.command("prompt", { message: "/goal status #1" });
-  assert.match((await notice()).message, /^▶ 执行中 · #1 /);
+  assert.match((await notice()).message, /^▶ running · #1 /);
   assert.equal(await readFile(path, "utf8"), snapshot);
 
   // Once the owner is gone, the next session pauses the goal, books the run and caps the history.
@@ -668,11 +668,11 @@ test("real Pi RPC: a cross-session conflict refuses one save, then the next one 
 
   const completeTodo = async (target) => {
     const pending = target.command("prompt", { message: "/goal #1" }).catch((error) => error);
-    await target.select("展开 TODO");
+    await target.select("Expand TODOs");
     await target.select("TODO #1 ");
-    await target.select("标记 TODO 完成");
+    await target.select("Mark TODO done");
     const editor = await target.dialog("editor");
-    target.respond(editor, { value: "人工核验通过" });
+    target.respond(editor, { value: "manual verification passed" });
     await pending;
   };
 
@@ -688,9 +688,9 @@ test("real Pi RPC: a cross-session conflict refuses one save, then the next one 
   // The refused save re-read the file, so reopening the goal is written instead of failing forever.
   const pending = rpc.command("prompt", { message: "/goal #1" });
   const menu = await rpc.dialog("select");
-  assert.ok(menu.options.includes("重新打开"));
-  rpc.respond(menu, { value: "重新打开" });
-  await rpc.select("返回列表");
+  assert.ok(menu.options.includes("Reopen"));
+  rpc.respond(menu, { value: "Reopen" });
+  await rpc.select("Back to the list");
   await pending;
   assert.equal(JSON.parse(await readFile(path, "utf8")).status, "pending");
 });
@@ -703,13 +703,13 @@ test("real Pi RPC: a goal of another project is listed under its folder, not as 
   await seed(data.agent, foreignWorkspace, "other-session", "01900000-0000-7000-8000-00000000000d");
   await rpc.command("new_session");
   const pending = rpc.command("prompt", { message: "/goal" });
-  await rpc.select("切换到：所有 Goal");
+  await rpc.select("Switch to: All goals");
   const list = await rpc.dialog("select");
   // Both rows are #1; the foreign one says which project it belongs to, so the reader can tell them apart.
   assert.ok(list.options.some((option) => option.includes("#1") && option.includes("other-project")));
   rpc.respond(list, { value: list.options.find((option) => option.includes("other-project")) });
-  await rpc.select("返回列表");
-  await rpc.select("关闭");
+  await rpc.select("Back to the list");
+  await rpc.select("Close");
   await pending;
 });
 
@@ -719,15 +719,15 @@ test("real Pi RPC: the agent finishes a blocked TODO, accepts a reviewed goal an
   // A scripted model: one tool call per step (e2e/fixtures/faux-agent.ts).
   const script = join(fixtureData.temporary, "script.json");
   await writeFile(script, JSON.stringify([
-    { tool: "goal_todo", args: { goalId: 1, todoId: 2, status: "done", evidence: "PR 已合并" } },
-    { tool: "goal_todo", args: { goalId: 2, todoId: 1, status: "done", evidence: "已人工评审" } },
+    { tool: "goal_todo", args: { goalId: 1, todoId: 2, status: "done", evidence: "PR merged" } },
+    { tool: "goal_todo", args: { goalId: 2, todoId: 1, status: "done", evidence: "human reviewed" } },
     { tool: "goal_complete", args: { id: "#2" } },
     { tool: "goal_complete", args: { id: "#1" } },
     { tool: "goal_reopen", args: { id: "#1" } },
     { tool: "goal_complete", args: { id: "#1" } },
     { tool: "goal_complete", args: { id: "#1", confirm: false } },
     { tool: "goal_todo", args: { goalId: 3, todoId: 1, status: "done", evidence: "x" } },
-    { text: "完成" },
+    { text: "done" },
   ]));
   const { rpc, state } = await fixtureData.start({ script });
   const directory = goalsDir(agent, workspace);
@@ -737,13 +737,13 @@ test("real Pi RPC: the agent finishes a blocked TODO, accepts a reviewed goal an
   const base = { workspace, sessionId: state.sessionId, createdAt: now, updatedAt: now, answers: [], planConfirmed: true, history: [] };
   const goals = [
     // Awaiting review with a blocked TODO the user has since resolved.
-    { ...base, id: 1, uuid: "01900000-0000-7000-8000-000000000011", text: "被阻塞的目标", status: "review",
-      todos: [{ id: 1, text: "实现", status: "done", completedAt: now, evidence: "ok" }, { id: 2, text: "等待合并", status: "blocked" }] },
+    { ...base, id: 1, uuid: "01900000-0000-7000-8000-000000000011", text: "a blocked goal", status: "review",
+      todos: [{ id: 1, text: "implement", status: "done", completedAt: now, evidence: "ok" }, { id: 2, text: "waiting for the merge", status: "blocked" }] },
     // A review contract: finishing every TODO does not complete it on its own.
-    { ...base, id: 2, uuid: "01900000-0000-7000-8000-000000000012", text: "需要验收的设计目标", status: "review",
+    { ...base, id: 2, uuid: "01900000-0000-7000-8000-000000000012", text: "design goal needing acceptance", status: "review",
       objective: { name: "site_design", priority: "OVERRIDE_ALL", target: "award tier" },
-      todos: [{ id: 1, text: "自查", status: "pending" }] },
-    { ...base, id: 3, uuid: "01900000-0000-7000-8000-000000000013", text: "已取消的目标", status: "cancelled",
+      todos: [{ id: 1, text: "self-check", status: "pending" }] },
+    { ...base, id: 3, uuid: "01900000-0000-7000-8000-000000000013", text: "a cancelled goal", status: "cancelled",
       todos: [{ id: 1, text: "x", status: "pending" }] },
   ];
   const paths = [];
@@ -754,13 +754,13 @@ test("real Pi RPC: the agent finishes a blocked TODO, accepts a reviewed goal an
   }
   await rpc.command("new_session");
   await rpc.command("set_model", { provider: "faux", modelId: "faux-agent" });
-  await rpc.command("prompt", { message: "收尾这几个目标" });
+  await rpc.command("prompt", { message: "wrap up these goals" });
   // goal_complete asks the user by default: #2 is accepted, the reopened #1 declined.
   const accept = await rpc.dialog("confirm");
-  assert.match(accept.title, /验收目标 #2/);
+  assert.match(accept.title, /Accept goal #2/);
   rpc.respond(accept, { confirmed: true });
   const declined = await rpc.dialog("confirm");
-  assert.match(declined.title, /验收目标 #1/);
+  assert.match(declined.title, /Accept goal #1/);
   rpc.respond(declined, { confirmed: false });
   await rpc.wait((record) => record.type === "agent_settled");
   const text = (record) => record.result.content.map((part) => part.text).join("");
@@ -770,14 +770,14 @@ test("real Pi RPC: the agent finishes a blocked TODO, accepts a reviewed goal an
   const [first, second, third] = await Promise.all(paths.map(async (path) => JSON.parse(await readFile(path, "utf8"))));
   // The blocked TODO is done with its evidence; every TODO done completed goal #1 …
   assert.equal(first.todos[1].status, "done");
-  assert.equal(first.todos[1].evidence, "PR 已合并");
+  assert.equal(first.todos[1].evidence, "PR merged");
   assert.ok(Number.isFinite(Date.parse(first.todos[1].completedAt)));
   // … then: accepting it again is refused, it is reopened, the user declines, and it is accepted
   // without a dialog (the user had accepted it in the conversation).
   assert.equal(first.status, "done");
   // The review contract waited for goal_complete, which the user confirmed.
   assert.equal(second.status, "done");
-  assert.equal(second.todos[0].evidence, "已人工评审");
+  assert.equal(second.todos[0].evidence, "human reviewed");
   // A cancelled goal is not touched.
   assert.equal(third.status, "cancelled");
   assert.equal(third.todos[0].status, "pending");

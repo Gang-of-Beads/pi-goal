@@ -1,5 +1,3 @@
-English | [中文](storage.zh-CN.md)
-
 # Storage
 
 Goal states: `awaiting clarification → TODOs confirmed → pending → running → awaiting review`; a goal can also become `paused` or `cancelled`, or `done`. A goal becomes done automatically once every TODO is done (each requires verification evidence), whether by the AI or by you, and can be reopened (goals with a design objective or review loop stay awaiting review for your final check); an AI turn ending with unfinished TODOs leaves it awaiting review, and aborted runs and final errors mark it as paused.

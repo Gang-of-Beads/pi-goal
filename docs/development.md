@@ -1,5 +1,3 @@
-English | [中文](development.zh-CN.md)
-
 # Development
 
 ## Load locally
@@ -36,7 +34,7 @@ Pi loads TypeScript directly, so there is no build output. `pnpm check` runs the
 Covered today:
 
 - Plugin loading and `/goal` command registration.
-- RPC select-list fallback: current session by default, "切换到：…" scope items, the "＋ 新增目标" submenu, cross-session filtering, and read-only details for other workspaces (the TUI panel must be verified in a real terminal).
+- RPC select-list fallback: current session by default, "Switch to: …" scope items, the "+ New goal" submenu, cross-session filtering, and read-only details for other workspaces (the TUI panel must be verified in a real terminal).
 - TODO view, manual completion, and persisted completion time and verification notes.
 - Cancelling with kept changes, and the rollback option.
 - JSON persistence across restarts and deletion of goal files; goals stored under `<agent dir>/pi-goal/goals/<sha256>/` with `workspace.json`, nothing written inside the project, and legacy `.pi/goals` ignored.
@@ -70,7 +68,7 @@ No lint or format tool is configured; GitHub Actions only has `publish.yml` for 
 
 ## Release
 
-1. Update `version` in `package.json` and the install examples in both READMEs (`README.md`, `README.zh-CN.md`), then run `pnpm check`.
+1. Update `version` in `package.json` and the install examples in `README.md`, then run `pnpm check`.
 2. Commit and push `main`, then push the matching `vX.Y.Z` tag.
 3. Publish a GitHub Release for the tag (notes in three parts: Changes / Validation / Install). [publish.yml](../.github/workflows/publish.yml) verifies the tag matches `package.json`, runs the typecheck and tests, and publishes to npm with provenance via OIDC; no npm token is stored in GitHub.
 
