@@ -1,4 +1,5 @@
 import { truncateToVisualLines, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Key, matchesKey } from "@earendil-works/pi-tui";
 
 /** Always offered after the AI-provided options so the user is never forced into a listed answer. */
 export const OTHER_OPTION = "Other (type your own)";
@@ -68,7 +69,8 @@ export async function chooseMany(ctx: ExtensionContext, title: string, options: 
       handleInput(data: string) {
         if (keybindings.matches(data, "tui.select.up")) { cursor = (cursor + items.length - 1) % items.length; update(); }
         else if (keybindings.matches(data, "tui.select.down")) { cursor = (cursor + 1) % items.length; update(); }
-        else if (data === " ") {
+        // Kitty CSI-u and xterm modifyOtherKeys send Space as an escape sequence, not " ".
+        else if (matchesKey(data, Key.space)) {
           if (!checked.delete(cursor)) checked.add(cursor);
           update();
         } else if (keybindings.matches(data, "tui.select.confirm")) {
